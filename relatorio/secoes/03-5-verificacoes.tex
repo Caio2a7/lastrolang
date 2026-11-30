@@ -46,6 +46,8 @@ Atribuir a constante & \cod{N := 3;} & \cod{não é possível atribuir à consta
 Constante como \cod{ref} & \cod{p(ref N);} & \cod{constante 'N' não pode ser passada como 'ref'} \\
 Tamanho de array não constante & \cod{int[x] w := \ldots} & \cod{tamanho 'x' não é const int} \\
 Tamanho de array positivo & \cod{int[0] w := \ldots} & \cod{tamanho do array tem de ser > 0} \\
+Índice constante na faixa & \cod{v[2] := 1;} & \cod{índice 2 fora da faixa [0, 1]} \\
+Índice negativo & \cod{v[-1]} & \cod{índice -1 fora da faixa [0, 1]} \\
 Inicializador com o tamanho do array & \cod{int[2] w := [0; 3];} & \cod{'w' tem 2 elementos, mas o inicializador tem 3} \\
 Dimensões do inicializador & \cod{int[2] w := [0; 2, 2];} & \cod{'w' tem 1 dimensão(ões), mas o inicializador tem 2} \\
 Valores do registro & \cod{Ponto q := \{1\};} & \cod{quantidade de valores incompatível na inicialização de 'q'} \\
@@ -93,11 +95,15 @@ Aridade dos embutidos & \cod{escrever(1, 2);} & \cod{'escrever' espera 1 argumen
 
 O texto não é uma expressão na gramática, só um argumento de chamada, então
 \cod{int z := "oi"} já é rejeitado pelo parser; dentro de uma chamada que não
-seja \cod{escrever}, como \cod{ler("oi")}, a verificação é semântica. As faixas
-verificadas são as que podem ser decididas em compilação: tamanho de array
-positivo, tamanho e dimensões do inicializador iguais aos do tipo. O acesso a um
-índice fora do array (\cod{v[5]} com \cod{v} de 2 elementos) ainda não é
-verificado, nem em compilação nem no C gerado (Seção~\ref{sec:limitacoes}).
+seja \cod{escrever}, como \cod{ler("oi")}, a verificação é semântica. Em compilação
+são verificadas as faixas que podem ser decididas sem executar o programa:
+tamanho de array positivo, tamanho e dimensões do inicializador iguais aos do
+tipo e o índice com valor conhecido (literal, constante \cod{int} ou a negação
+deles), que tem de estar entre 0 e o tamanho menos 1. Quando o índice é
+calculado, o C gerado o passa por \cod{\_indice(e, N, linha)}, que encerra o
+programa com código 1 e a mensagem
+\cod{linha N: erro em tempo de execução: índice 5 fora da faixa [0, 1]} se ele
+sair da faixa (Seção~\ref{sec:organizacao}).
 
 O exemplo abaixo junta vários erros num único programa e mostra que a análise
 segue depois de cada um.

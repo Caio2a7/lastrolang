@@ -1,7 +1,26 @@
 % Issue #53 (Documentar as limitações e as melhorias futuras): melhorias.
-% - Árvore sintática e uma passada de otimização
-% - Recuperação de erros sintáticos para reportar mais de um erro por compilação
-% - switch, potência, tipo string, ponteiros e alocação dinâmica
 
 \section{Melhorias futuras}
 \label{sec:melhorias}
+
+A melhoria mais importante para o domínio é a aritmética. Um tipo inteiro de 64
+bits, ou um tipo decimal de ponto fixo com a escala no tipo, atenderia à
+precisão exata pedida no Problema~1, e a verificação de estouro e de divisão
+por zero em execução, como já é feita para os índices, transformaria um
+resultado errado silencioso numa parada com a linha do erro.
+
+Na implementação, construir uma árvore sintática e separar a análise da geração
+permitiria uma passada de otimização sobre o C gerado, a declaração antecipada
+de subprogramas (e com ela a recursão mútua) e verificações sobre o programa
+inteiro. A recuperação de erros sintáticos com o token \cod{error} do
+\cod{yacc}, sincronizando no \cod{;} ou no \cod{\}}, e um léxico que siga
+adiante depois de um caractere inválido permitiriam relatar vários erros por
+compilação, como já acontece com os semânticos. O léxico também deveria
+recusar um literal inteiro fora da faixa, e o gerador deveria prefixar os nomes
+de variáveis e subprogramas, como já faz com tipos e campos.
+
+Na linguagem, faltam o \cod{switch}, cujas palavras já estão reservadas, um
+tipo \cod{string} para ler e guardar texto, conversão explícita de \cod{float}
+para \cod{int} com arredondamento definido, e a liberação da memória de
+\cod{novo} com posse única, como previsto no Problema~2, junto com a
+verificação de acesso por ponteiro \cod{nulo}.

@@ -33,7 +33,7 @@ proc main() {
 
 ## Uso
 
-Requisitos: `gcc`, `flex` e `bison` (chamado como `yacc`), e `make`.
+Requisitos: `gcc`, `flex` (chamado como `lex`), `bison` (chamado como `yacc`) e `make`. Para o `make doc`, `pdflatex` e `bibtex` com os pacotes `ebgaramond` e `tikz` (TeX Live completo).
 
 ```sh
 make                                  # gera build/compilador (as três etapas abaixo)
@@ -41,9 +41,10 @@ make parser                           # bison: parser.y -> build/y.tab.c e build
 make lexer                            # flex: lexer.l -> build/lex.yy.c (depois do parser, usa o y.tab.h)
 make compilador                       # gcc: liga parser, léxico, semântico e geração em build/compilador
 
-yacc -d -v -t -o build/y.yab.c src/parser/parser.y
+mkdir -p build                        # os mesmos três passos, sem o make
+yacc -d -v -t -o build/y.tab.c src/parser/parser.y
 lex -o build/lex.yy.c src/lexer/lexer.l
-gcc -Wall -Wextra -Isrc -Ibuild build/y.tab.c build/lex.yy.c src/semantic/*.c src/gen/*.c -o build/compilador
+gcc -Wall -Isrc -Ibuild -o build/compilador build/y.tab.c build/lex.yy.c src/semantic/*.c src/gen/*.c
 
 ./build/compilador < programa.txt > programa.c   # traduz para C simplificado
 gcc -Wall -Werror -o programa programa.c && ./programa  # compila o C gerado e executa
@@ -64,7 +65,9 @@ make clean                            # remove build/
 
 Erros são reportados com a linha e o token onde foram detectados, por exemplo `linha 2: syntax error perto de '='`. O código de saída é 0 quando o programa é aceito e 1 quando há erro.
 
-O C só é escrito em stdout quando o programa é aceito; erros e o ACEITO/REJEITADO vão para stderr.
+O C só é escrito em stdout quando o programa é aceito; erros e o ACEITO/REJEITADO vão para stderr. Erros léxicos e sintáticos param no primeiro; os semânticos (`linha 4: erro semântico: ...`) são todos listados.
+
+O programa gerado também sai com código 1 quando um índice calculado sai da faixa (`linha 4: erro em tempo de execução: índice 5 fora da faixa [0, 1]`) ou quando `ler` não encontra um número na entrada.
 
 ### Registros
 

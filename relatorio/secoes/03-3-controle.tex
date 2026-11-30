@@ -60,7 +60,7 @@ saída, e o de fora o reaproveita em vez de criar outro (\cod{rotulo\_final}). O
 \cod{for} fica num bloco C próprio porque dois \cod{for} seguidos podem
 declarar o mesmo contador. O limite é avaliado uma vez só quando pode mudar
 durante o laço (por exemplo, quando é uma variável atribuída no corpo ou uma
-chamada); nesse caso ele é guardado num temporário \cod{\_tn} antes do laço.
+chamada); nesse caso ele é guardado num temporário \cod{\_tN} antes do laço.
 Constantes e expressões que o corpo não altera vão direto no teste. Como o
 parser monta o \cod{if} de dentro antes do de fora, os números saem fora de
 ordem; ao final de cada subprograma, \cod{renumera} os reescreve na ordem em que

@@ -1,13 +1,198 @@
 % Issue #52 (Documentar a organização do código e as decisões de implementação).
-% - Diretórios e conteúdo de cada arquivo (src/lexer, src/parser, src/semantic, src/gen,
-%   tests, programas, Makefile)
-% - Figura do fluxo: entrada -> yylex() -> yyparse() com ações semânticas -> C -> gcc
-% - Passada única sem árvore sintática e o atributo Atr (código C, tipo, linha, eh_const)
-% - C simplificado: if (!c) goto, rótulos _Ln, temporários _tN; bool -> int, float -> double,
-%   const -> static const, ref -> ponteiro, array por valor com memcpy
-% - Embutidos ler/escrever com uma função C por tipo
-% - Saída e erros: stdout/stderr, código de saída, opções -t e -s
-% - Decisões tomadas e o motivo
 
 \subsection{Organização do código e decisões de implementação}
 \label{sec:organizacao}
+
+\subsubsection{Arquivos}
+
+O compilador é escrito em C, com o analisador léxico gerado pelo \cod{flex} e o
+sintático pelo \cod{bison}. A Tabela~\ref{tab:arquivos} mostra o conteúdo de cada
+arquivo do repositório.
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.9cm}>{\raggedright\arraybackslash}p{9.1cm}@{}}
+\caption{Organização dos códigos-fonte}\label{tab:arquivos}\\
+\toprule
+Arquivo & Conteúdo \\
+\midrule
+\endfirsthead
+\toprule
+Arquivo & Conteúdo \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\cod{src/lexer/lexer.l} & Especificação léxica: palavras reservadas, operadores,
+  literais e identificadores. Decide entre \cod{ID} e \cod{TYPE\_ID} consultando a
+  tabela de tipos (Seção~\ref{sec:lexico}). \\
+\cod{src/parser/parser.y} & Gramática LALR(1) e as ações semânticas, que verificam
+  o programa e montam o C. Contém o \cod{main} do compilador, que lê as opções
+  \cod{-t} e \cod{-s}, e o \cod{yyerror}. \\
+\cod{src/semantic/hashmap.c} & Tabela hash genérica (chave texto, valor
+  \cod{void *}) com encadeamento, que guarda também a ordem de inserção para a
+  impressão das tabelas. \\
+\cod{src/semantic/types.c} & Descritores de tipo (\cod{TypeDesc}), tipos
+  primitivos, arrays, registros e ponteiros, igualdade de tipos e a tabela de
+  tipos. \\
+\cod{src/semantic/symtab.c} & Tabela de símbolos e pilha de escopos
+  (Seção~\ref{sec:tabelas}). \\
+\cod{src/semantic/subprog.c} & Tabela de subprogramas, com a assinatura de cada
+  um (Seção~\ref{sec:subprogramas}). \\
+\cod{src/semantic/semantico.c} & Verificações semânticas chamadas pelas ações
+  do parser e o atributo \cod{Atr} das expressões (Seção~\ref{sec:verificacoes}). \\
+\cod{src/gen/gen.c} & Geração do C: prólogo com os embutidos, tradução dos tipos,
+  rótulos e temporários, pilha de laços, montagem das funções e renumeração. \\
+\cod{tests/} & Programas válidos e inválidos (\cod{valido}, \cod{invalido},
+  \cod{semantic/invalido}), parâmetros, coerções, conflitos da gramática e os
+  testes em C das tabelas e dos tipos. \\
+\cod{programas/} & Os programas dos problemas de avaliação (expressão,
+  intervalos, matrizes, racionais, MDC e árvore binária). \\
+\cod{relatorio/} & Este documento, em \LaTeX, com uma seção por arquivo em
+  \cod{relatorio/secoes/}. \\
+\cod{Makefile} & Geração do compilador, execução de programas, testes e o
+  PDF deste documento (Seção~\ref{sec:uso}). \\
+\end{longtable}
+}
+
+\subsubsection{Fluxo do compilador}
+
+A Figura~\ref{fig:fluxo} mostra o caminho de um programa. O compilador lê o
+programa da entrada padrão e escreve o C na saída padrão; o \cod{gcc} transforma
+esse C em executável.
+
+\begin{figure}[ht]
+\centering
+\begin{tikzpicture}[
+    node distance=0.6cm,
+    caixa/.style={draw, rounded corners=2pt, align=center, font=\footnotesize,
+                  minimum height=1.1cm, inner sep=4pt},
+    seta/.style={-{Stealth[length=5pt]}}]
+  \node[caixa] (ent) {programa\\Lastro};
+  \node[caixa, right=of ent] (lex) {\cod{yylex()}\\léxico};
+  \node[caixa, right=1.1cm of lex, minimum width=3.2cm] (par) {\cod{yyparse()}\\ações: verificação\\e geração de C};
+  \node[caixa, right=of par] (c) {C em\\\cod{stdout}};
+  \node[caixa, right=of c] (gcc) {\cod{gcc}\\executável};
+  \node[caixa, below=0.5cm of par, font=\scriptsize, minimum height=0.8cm]
+       (tab) {tabelas de símbolos,\\subprogramas e tipos};
+  \draw[seta] (ent) -- (lex);
+  \draw[seta] (lex) -- node[above, font=\scriptsize] {token} (par);
+  \draw[seta] (par) -- (c);
+  \draw[seta] (c) -- (gcc);
+  \draw[seta, <->] (par) -- (tab);
+  \draw[seta, dashed] (tab.west) -| node[pos=0.25, below, font=\scriptsize] {\cod{TYPE\_ID}} (lex.south);
+\end{tikzpicture}
+\caption{Fluxo do compilador. O parser pede um token por vez ao léxico, e o
+léxico consulta a tabela de tipos para distinguir \cod{ID} de \cod{TYPE\_ID}.}
+\label{fig:fluxo}
+\end{figure}
+
+\subsubsection{Passada única}
+
+O compilador não constrói árvore sintática (AST). A verificação semântica e a
+geração de C acontecem nas ações \cod{\{...\}} do \cod{parser.y}, na mesma
+passada da análise sintática: cada regra recebe o código C das partes, já
+verificadas, e devolve o código C dela. Nas expressões, o valor semântico é o
+atributo sintetizado \cod{Atr}, definido em \cod{semantico.h}, que sobe pelas
+regras com o texto C da expressão, o seu tipo, a linha, se ela é constante
+(\cod{eh\_const}, usado para recusar uma constante como \cod{ref}) e, quando é
+conhecido em compilação, o valor inteiro (\cod{tem\_val} e \cod{val}, usados no
+tamanho de array e na faixa de índice). Os comandos sobem só o texto C.
+
+A passada única deixa o compilador pequeno e cada regra autocontida, mas impõe
+três decisões. Todo nome precisa ser declarado antes do uso, porque o parser só
+conhece o que já leu. Os rótulos de um laço são criados numa ação no meio da
+regra, antes do corpo, para que um \cod{break} lá dentro saiba o destino
+(Seção~\ref{sec:controle}). E o subprograma entra na tabela antes dos
+parâmetros, para que a recursão seja verificada (Seção~\ref{sec:subprogramas}).
+O programa C inteiro fica montado na regra inicial e só é escrito depois que a
+análise termina sem erro.
+
+\subsubsection{C simplificado}
+
+O C gerado não usa \cod{if}/\cod{else}, \cod{while} nem \cod{for} do C. Todo
+desvio é um \cod{if (!c) goto \_Ln;} ou um \cod{goto \_Ln;}, com rótulos
+\cod{\_Ln: ;}, e valores calculados uma vez só ficam em temporários \cod{\_tN}.
+Rótulos e temporários são numerados a partir de 1 em cada função, na ordem em
+que aparecem, por \cod{renumera}. Variáveis, constantes e subprogramas mantêm no
+C o nome do programa Lastro, que começa por letra e por isso não colide com
+\cod{\_Ln} nem \cod{\_tN}. Tipos e campos de registro recebem os prefixos
+\cod{\_tipo\_} e \cod{\_campo\_}, para que um campo chamado, por exemplo,
+\cod{int} ou \cod{printf} não colida com o C. A Tabela~\ref{tab:traducao} resume a
+tradução; os esquemas do controle de fluxo estão na Seção~\ref{sec:controle}.
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}p{9.8cm}@{}}
+\caption{Tradução de Lastro para C}\label{tab:traducao}\\
+\toprule
+Lastro & C gerado \\
+\midrule
+\endfirsthead
+\toprule
+Lastro & C gerado \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\cod{const int MAX := 1000;} & \cod{static const int MAX = 1000;}, e não
+  \cod{\#define}, para que uma variável local de mesmo nome possa esconder a
+  constante \\
+\cod{bool}, \cod{true}, \cod{false} & \cod{int}, \cod{1}, \cod{0} \\
+\cod{float} & \cod{double}; a coerção de \cod{int} aparece como \cod{((double)x)} \\
+\cod{:=} e \cod{=} & \cod{=} e \cod{==}, com parênteses em toda operação \\
+\cod{a ** b} & \cod{pot\_int(a, b)} ou \cod{pot\_float(a, b)}, definidas no prólogo \\
+\cod{proc main()} & \cod{int main(void)}, terminando em \cod{return 0;} \\
+\cod{ref int x} & \cod{int *x}, usado como \cod{(*x)} e passado como \cod{\&x} \\
+\cod{int[N] v} por valor & parâmetro \cod{\_p\_v} e cópia local com \cod{memcpy} \\
+\cod{v[e]} & \cod{v[e]} se \cod{e} tem valor conhecido em compilação (verificado
+  na hora); \cod{v[\_indice(e, N, linha)]} se \cod{e} é calculado \\
+\cod{[e; n]} & laço de preenchimento com \cod{goto} \\
+\cod{type T \{int a;\};} & \cod{typedef struct \_tipo\_T \_tipo\_T;} e a
+  \cod{struct} com o campo \cod{int \_campo\_a;} \\
+\cod{r.a} & \cod{(r.\_campo\_a)}; com \cod{r} ponteiro, \cod{((*(r)).\_campo\_a)} \\
+\cod{\^{}T}, \cod{nulo}, \cod{novo T} & \cod{\_tipo\_T *}, \cod{NULL},
+  \cod{calloc(1, sizeof(\_tipo\_T))} \\
+\cod{ler(ref x)}, \cod{escrever(e)} & \cod{ler\_int(\&x)}, \cod{escrever\_float(e)}
+  etc., uma função por tipo \\
+\end{longtable}
+}
+
+\noindent O programa gerado começa por um prólogo fixo (\cod{gen\_prologo}, em
+\cod{gen.c}) com os \cod{\#include}, as funções dos embutidos, as de potência e
+\cod{\_indice}, que encerra o programa com a linha do acesso quando o índice sai
+da faixa. Como o C não tem sobrecarga, cada embutido tem uma função por tipo do
+argumento (Seção~\ref{sec:subprogramas}). O prólogo também desliga os avisos de
+variável não usada, porque o Lastro aceita uma variável declarada e nunca lida,
+e o C gerado é compilado com \cod{gcc -Wall -Werror}.
+
+\subsubsection{Saída e erros}
+
+O C só é escrito em \cod{stdout} quando o programa é aceito, de modo que
+\cod{compilador < p.txt > p.c} nunca deixa um C pela metade. Todas as mensagens
+vão para \cod{stderr}, com a linha: os erros léxicos e sintáticos no formato
+\cod{linha N: mensagem perto de 'lexema'}, e os semânticos no formato
+\cod{linha N: erro semântico: mensagem}. A última linha é \cod{ACEITO: programa
+correto} ou \cod{REJEITADO: programa contém erro}, e o código de saída é 0 ou 1.
+A opção \cod{-t} liga o \emph{trace} do \cod{bison}, que mostra cada token lido,
+cada empilhamento (\emph{shift}) e cada redução (\emph{reduce}); a opção
+\cod{-s} imprime as tabelas de tipos, de subprogramas e de símbolos no lugar do
+C (Seção~\ref{sec:tabelas}).
+
+\subsubsection{Decisões e motivos}
+
+A tipagem é estática e verificada inteira em compilação, conforme o Problema~2:
+num sistema financeiro, um erro de tipo deve impedir o programa de existir, e
+não aparecer durante uma operação. Pelo mesmo motivo não há coerção que perca
+informação, e a única implícita é de \cod{int} para \cod{float}. Toda variável é
+inicializada na declaração, o que elimina o valor indefinido. O \cod{for}
+percorre um intervalo fechado (\cod{0 to N - 1}), que se lê como o enunciado do
+problema, e o contador é declarado no cabeçalho e não existe fora do laço.
+
+A recursão usa a própria pilha do C: como cada subprograma vira uma função C,
+as variáveis locais e os parâmetros já ficam no registro de ativação do C, e o
+compilador não precisa simular uma pilha. Não há tipo \cod{string}, porque o
+domínio só precisa de texto para mensagens, e o literal de texto é aceito
+apenas em \cod{escrever}. O Problema~2 proibia o sombreamento de nomes; os
+critérios de avaliação do compilador pedem que ele seja aceito, e a
+implementação segue os critérios (Seção~\ref{sec:semantica}). Do mesmo
+Problema~2, a liberação automática da memória de \cod{novo} ficou de fora
+(Seção~\ref{sec:limitacoes}).
