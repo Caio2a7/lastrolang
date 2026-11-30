@@ -40,7 +40,8 @@ char *gen_bloco(const char *cmds);
  * calculado antes num temporário, porque em C o x novo já valeria dentro de e. */
 char *gen_decl(const TypeDesc *t, const char *nome, Atr e);
 
-/* int[n][m] v := [e; n, m]: laços aninhados de preenchimento com goto, um por tamanho (k). */
+/* int[n][m] v := [e; n, m]: laços aninhados de preenchimento com goto, um por tamanho (k).
+ * e só vai para temporário quando chama função ou usa o nome v. */
 char *gen_decl_preenche(const TypeDesc *t, const char *nome, Atr e, int k);
 
 char *gen_decl_registro(TypeDesc *t, const char *nome, const Arg *valores, int linha);

@@ -256,13 +256,17 @@ static char *preenche(const TypeDesc *t, const char *alvo, Atr valor, int k) {
 char *gen_decl_preenche(const TypeDesc *t, const char *nome, Atr e, int k) {
     const TypeDesc *elem = t;
     for (int d = 0; d < k; d++) elem = elem->elem;
-    char *valor = cod_fmt("_t%d", novo());
-    /* o valor é calculado uma vez, antes do laço e antes de declarar o array:
-     * em "int[3] v := [v[0]; 3]" num escopo de dentro, o v[0] é o v de fora */
-    return cod_fmt("%s%s;\n%s",
-                   gen_decl(elem, valor, coage(e, elem)),
-                   c_decl(t, nome),
-                   preenche(t, nome, atr(valor, (TypeDesc *)elem, e.linha), k));
+    Atr valor = coage(e, elem);
+    char *antes = "";
+    /* O valor vai direto no laço, salvo quando chama função ("novo No" daria um No por
+     * elemento) ou usa o nome do array: em "int[3] v := [v[0]; 3]" num escopo de dentro, o
+     * v[0] é o v de fora. Aí ele é calculado uma vez, antes de declarar o array. */
+    if (chama(valor.cod) || usa_nome(valor.cod, nome)) {
+        char *tmp = cod_fmt("_t%d", novo());
+        antes = gen_decl(elem, tmp, valor);
+        valor = atr(tmp, (TypeDesc *)elem, e.linha);
+    }
+    return cod_fmt("%s%s;\n%s", antes, c_decl(t, nome), preenche(t, nome, valor, k));
 }
 
 char *gen_decl_registro(TypeDesc *t, const char *nome, const Arg *valores, int linha) {
@@ -271,8 +275,11 @@ char *gen_decl_registro(TypeDesc *t, const char *nome, const Arg *valores, int l
         return "";
     }
 
-    /* O temporário permite copiar campos array e mantém a nova variável fora do inicializador. */
-    char *tmp = cod_fmt("_t%d", novo());
+    /* Os campos são preenchidos direto na variável nova. Se um valor usa o próprio nome (o de
+     * fora, em Lastro), eles vão antes para um temporário, como em gen_decl. */
+    int sombra = 0;
+    for (const Arg *v = valores; v; v = v->next) sombra |= usa_nome(v->cod, nome);
+    char *tmp = sombra ? cod_fmt("_t%d", novo()) : cod_fmt("%s", nome);
     char *decl = c_decl(t, tmp);
     char *cod = cod_fmt("%s;\n", decl);
     free(decl);
@@ -298,9 +305,9 @@ char *gen_decl_registro(TypeDesc *t, const char *nome, const Arg *valores, int l
     if (campo || valores) {
         erro_semantico(linha, "quantidade de valores incompatível na inicialização de '%s'", nome);
     } else {
-        decl = gen_decl(t, nome, atr(tmp, t, linha));
+        decl = sombra ? gen_decl(t, nome, atr(tmp, t, linha)) : "";
         res = cod_fmt("%s%s", cod, decl);
-        free(decl);
+        if (sombra) free(decl);
     }
     free(cod);
     free(tmp);
