@@ -1,0 +1,9 @@
+// Critério 2A: a variável do bloco deixa de existir quando o bloco fecha.
+proc main() {
+    if (true) {
+        int dentro := 1;
+        escrever(dentro);
+    }
+    dentro := 2;
+}
+// erro: linha 7: erro semântico: 'dentro' não declarado

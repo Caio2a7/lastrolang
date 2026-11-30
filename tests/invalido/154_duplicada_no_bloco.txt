@@ -1,0 +1,10 @@
+// Critério 2B: dentro de um bloco o nome repetido também é erro.
+proc main() {
+    int i := 0;
+    while (i < 1) {
+        int t := 1;
+        int t := 2;
+        i := i + 1;
+    }
+}
+// erro: linha 6: erro semântico: 't' já declarado no escopo 'main#block0'

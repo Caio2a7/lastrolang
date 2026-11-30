@@ -1,0 +1,52 @@
+// Critério 2D: o mesmo nome em escopos aninhados. O de dentro esconde o de fora até o
+// bloco fechar; depois o de fora volta a ser visível com o valor que tinha.
+// A saída esperada está em 15_escopos_aninhados.out.
+
+const int LIMITE := 500;
+
+func limite_local() -> int {
+    int LIMITE := 7;     // variável local esconde a constante global
+    return LIMITE;
+}
+
+proc main() {
+    escrever(LIMITE);            // constante
+    escrever(limite_local());    // variável local de limite_local
+    escrever(LIMITE);            // constante de novo
+
+    if (true) {
+        int LIMITE := LIMITE * 2; // à direita ainda é a constante
+        escrever(LIMITE);
+        LIMITE := LIMITE + 1;     // muda só a variável local
+        escrever(LIMITE);
+    }
+    escrever(LIMITE);            // a constante não mudou
+
+    // três níveis: cada bloco imprime o seu e, ao fechar, o de fora volta
+    int saldo := 1;
+    escrever(saldo);
+    if (true) {
+        int saldo := 2;
+        escrever(saldo);
+        // a condição lê o saldo de fora (2); o corpo declara o seu
+        int volta := 0;
+        while (saldo + volta < 3) {
+            int saldo := 3;
+            escrever(saldo);
+            if (true) {
+                float saldo := 4.5;
+                escrever(saldo);
+            }
+            escrever(saldo);
+            volta := volta + 1;
+        }
+        escrever(saldo);
+    }
+    escrever(saldo);
+
+    // a atribuição dentro do bloco, sem redeclarar, muda a variável de fora
+    if (true) {
+        saldo := 9;
+    }
+    escrever(saldo);
+}

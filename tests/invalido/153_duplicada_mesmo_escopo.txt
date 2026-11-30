@@ -1,0 +1,6 @@
+// Critério 2B: o mesmo nome declarado duas vezes no mesmo escopo, mesmo com outro tipo.
+proc main() {
+    int saldo := 100;
+    float saldo := 1.5;
+}
+// erro: linha 4: erro semântico: 'saldo' já declarado no escopo 'main'
