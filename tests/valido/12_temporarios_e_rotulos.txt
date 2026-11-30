@@ -1,0 +1,103 @@
+// C simplificado sem temporários e rótulos desnecessários (issue #60). Cada caso abaixo
+// precisa do temporário que ainda gera, ou mostra que o valor direto dá o mesmo resultado.
+// Saída esperada (uma por linha):
+// 11 13 21 23 31 33 2 3 4 1 2 1 2 3 1 2 3 4 1 2 3 0 1 2 3 2 1 0 7 7 0 9 4 9 1 2
+const int N := 3;
+
+type par {
+    int a;
+    int b;
+};
+
+// o limite é ref: muda por outro nome, então é calculado uma vez
+proc conta_ref(ref int n) {
+    for (int i := 1 to n) {
+        n := 1;
+        escrever(i);
+    }
+}
+
+// efeito colateral: escreve 0 cada vez que é chamada
+func dois() -> int {
+    escrever(0);
+    return 2;
+}
+
+func classifica(int x) -> int {
+    if (x < 0) {
+        return 0;
+    } else if (x = 0) {
+        return 1;
+    } else if (x < 10) {
+        return 2;
+    }
+    return 3;
+}
+
+proc main() {
+    // break e continue em for aninhado vão para o laço certo
+    for (int i := 1 to N) {
+        for (int j := 1 to 4) {
+            if (j = 2) {
+                continue;
+            }
+            if (j = 4) {
+                break;
+            }
+            escrever(i * 10 + j);
+        }
+    }
+
+    // n muda no corpo: o limite já calculado não muda
+    int n := 2;
+    for (int i := n to n + 2) {
+        n := 10;
+        escrever(i);
+    }
+
+    // n não muda no corpo: o limite vai direto no teste
+    n := 2;
+    for (int i := 1 to n) {
+        escrever(i);
+    }
+
+    // o i do limite é o i de fora
+    int i := 3;
+    for (int i := 1 to i) {
+        escrever(i);
+    }
+    for (int k := 1 to N + 1) {
+        escrever(k);
+    }
+
+    int m := 3;
+    conta_ref(ref m);
+
+    // a função do limite é chamada uma vez só
+    for (int k := 1 to dois()) {
+        escrever(k);
+    }
+
+    // cadeia de else if com um rótulo de fim só
+    escrever(classifica(50));
+    escrever(classifica(5));
+    escrever(classifica(0));
+    escrever(classifica(-5));
+
+    // [e; n]: valor direto; com chamada, calculado uma vez
+    int[2] sete := [7; 2];
+    escrever(sete[1]);
+    escrever(sete[0]);
+    int[2] d := [dois(); 2];
+
+    // registro preenchido direto; com o próprio nome, por temporário
+    par p := {9, 4};
+    escrever(p.a);
+    if (true) {
+        par p := {p.b, p.a};
+        escrever(p.a);
+        escrever(p.b);
+    }
+    escrever(N - 2);
+    escrever(d[1]);
+}
