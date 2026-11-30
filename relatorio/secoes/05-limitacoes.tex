@@ -1,17 +1,62 @@
 % Issue #53 (Documentar as limitações e as melhorias futuras): limitações.
-% Falta acrescentar:
-% - Linguagem: sem tipo string (texto só em escrever), sem ponteiros nem alocação dinâmica,
-%   sem switch, literal real só no formato 2.5, coerção só de int para float,
-%   tamanho de array fixo em compilação, e o que não sair até a entrega
-% - Implementação: passada única sem árvore sintática; limites fixos de 100 níveis de
-%   escopo (MAX_SCOPE_DEPTH) e 256 laços aninhados (MAX_LACOS); faixa de índice só no que a #12 cobrir
 
 \section{Limitações}
 \label{sec:limitacoes}
 
-O analisador sintático usa a recuperação de erro padrão do yacc e para no
-primeiro erro de sintaxe. Como todo \cod{ERRO} provoca um erro de sintaxe, o
-compilador relata só o primeiro caractere inválido do programa. O Problema~6
-previa que o léxico seguisse adiante depois de um erro, e a implementação atual
-não faz isso. O léxico também não confere a faixa do literal inteiro:
-\cod{99999999999999999999} passa e só daria problema ao compilar o C gerado.
+\subsection{Limitações da linguagem}
+
+O tipo \cod{int} é o \cod{int} do C, de 32 bits na plataforma usada, e o
+estouro de uma operação inteira não é detectado. O Problema~1 previa precisão
+exata com ampla faixa de dígitos para valores monetários; com 32 bits, um valor
+em centavos passa de 21 milhões de reais e já transborda. Pelo mesmo motivo, a
+divisão inteira por zero não é verificada e encerra o programa pelo sinal do
+sistema operacional, sem mensagem da linguagem.
+
+Não há tipo \cod{string}. O texto só existe como literal dentro de
+\cod{escrever}, na mesma linha e sem \cod{\textbackslash}, de modo que não é
+possível ler, guardar ou comparar texto. O literal real só tem a forma
+\cod{2.5}: \cod{2.}, \cod{.5} e a notação científica não são aceitos. A única
+coerção é de \cod{int} para \cod{float}, e não há conversão explícita no sentido
+contrário, então um \cod{float} nunca volta a ser \cod{int}.
+
+O tamanho de um array é fixo em compilação, dado por um literal ou por uma
+constante \cod{int}, e um array não pode ser devolvido por uma função. As
+constantes só aceitam tipos primitivos e um literal, sem expressões
+(\cod{const int B := A * 2} é rejeitado). Não há \cod{switch}, embora
+\cod{switch}, \cod{case} e \cod{default} sejam palavras reservadas; a cadeia de
+\cod{else if} cobre o caso. Como não há declaração antecipada de subprogramas,
+a recursão mútua não é possível. O \cod{bool} é lido por \cod{ler} como número.
+
+Os ponteiros existem (\cod{\^{}T}, \cod{novo T} e \cod{nulo}), mas a memória
+criada por \cod{novo} nunca é liberada. O Problema~2 previa posse única com
+liberação inserida pelo compilador na saída do escopo do proprietário, e isso
+não foi implementado. Acessar um campo por um ponteiro \cod{nulo} também não é
+verificado e encerra o programa como no C.
+
+\subsection{Limitações da implementação}
+
+O compilador faz uma passada única, sem árvore sintática
+(Seção~\ref{sec:organizacao}). Por isso não há otimização do C gerado nem
+verificação que dependa do programa inteiro, como a declaração antecipada. O C
+gerado é correto, mas mantém blocos \cod{\{ \}} e parênteses redundantes.
+
+O analisador sintático usa a recuperação de erro padrão do \cod{yacc} e para no
+primeiro erro de sintaxe, pois nenhuma regra usa o token \cod{error}. Como todo
+caractere inválido vira o token \cod{ERRO}, que provoca um erro de sintaxe, o
+compilador relata só o primeiro erro léxico do programa. O Problema~6 previa
+que o léxico seguisse adiante depois de um erro, e a implementação atual não
+faz isso. Os erros semânticos, ao contrário, são todos relatados.
+
+O léxico não confere a faixa do literal inteiro: \cod{99999999999999999999} é
+aceito, e o C gerado só falha no \cod{gcc}. Os nomes de variáveis e
+subprogramas vão para o C sem prefixo, então um nome que é palavra reservada do
+C mas não do Lastro, como \cod{double}, é aceito pelo compilador e recusado
+pelo \cod{gcc}. Tipos e campos de registro já recebem prefixo e não têm esse
+problema.
+
+A verificação de faixa de índice é feita em compilação quando o índice tem
+valor conhecido (literal, constante ou negação deles) e em execução, pela
+função \cod{\_indice}, quando ele é calculado. Os limites internos são fixos:
+100 níveis de escopo aninhados (\cod{MAX\_SCOPE\_DEPTH}, em \cod{symtab.c}) e
+256 laços aninhados (\cod{MAX\_LACOS}, em \cod{gen.c}). Ao passar deles o
+compilador encerra com uma mensagem, o que não ocorre em programas reais.
