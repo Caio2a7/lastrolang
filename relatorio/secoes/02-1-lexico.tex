@@ -1,8 +1,111 @@
 % Issue #29 (Documentar a especificação da linguagem): nível léxico.
-% - Tokens e expressões regulares, na ordem das regras do lexer.l final
-% - Casamento mais longo e palavras reservadas antes de identificador
-% - Comentários, espaços e erro léxico, com a saída do compilador
-% O texto antigo da #30 está no histórico do git (docs/analise-lexica.md, antes do PR #57).
 
 \subsection{Léxico}
 \label{sec:lexico}
+
+O analisador léxico fica em \cod{src/lexer/lexer.l}, e o flex o transforma na
+função \cod{yylex()}. Quem comanda a leitura é o analisador sintático, que pede
+um token por vez. A cada pedido, o léxico lê a entrada padrão até fechar o
+próximo lexema e devolve o código do token; se o token tem valor (identificador,
+número ou texto), o lexema vai para \cod{yylval.str}. A opção
+\cod{\%option yylineno} guarda a linha corrente, usada por todas as mensagens
+de erro do compilador.
+
+\subsubsection{Tokens e expressões regulares}
+
+A especificação parte de três definições auxiliares: \cod{digito = [0-9]},
+\cod{letra = [a-zA-Z]} e \cod{ident = \{letra\}(\{letra\}|\{digito\}|\_)*}. A
+Tabela~\ref{tab:tokens} lista os tokens na ordem em que as regras aparecem no
+arquivo.
+
+\begin{table}[htb]
+\centering
+\caption{Tokens da linguagem Lastro}
+\label{tab:tokens}
+\small
+\begin{tabularx}{\textwidth}{@{}lXl@{}}
+\toprule
+Classe & Lexema ou expressão regular & Token \\
+\midrule
+Reservada & \cod{const proc func} & \cod{CONST PROC FUNC} \\
+Reservada & \cod{int float bool} & \cod{INT FLOAT BOOL} \\
+Reservada & \cod{if else while for to} & \cod{IF ELSE WHILE FOR TO} \\
+Reservada & \cod{switch case default} & \cod{SWITCH CASE DEFAULT} \\
+Reservada & \cod{break continue return ref} & \cod{BREAK CONTINUE RETURN REF} \\
+Literal lógico & \cod{true false} & \cod{TRUE FALSE} \\
+Reservada & \cod{type nulo novo} & \cod{TYPE NULO NOVO} \\
+Ponteiro & \cod{\^{}} & \cod{CARET} \\
+Atribuição & \cod{:=} & \cod{ASSIGN} \\
+Relacional & \cod{= != <= < >= >} & \cod{EQ NEQ LE LT GE GT} \\
+Aritmético & \cod{+ - ** * /} & \cod{PLUS MINUS POW STAR SLASH} \\
+Lógico & \cod{\&\& || !} & \cod{AND OR NOT} \\
+Retorno & \cod{->} & \cod{ARROW} \\
+Delimitador & \cod{( ) [ ] \{ \}} & \cod{LPAREN} \ldots{} \cod{RBRACE} \\
+Separador & \cod{, ; .} & \cod{COMMA SEMI DOT} \\
+Texto & \verb|\"[^\"\\\n]*\"| & \cod{LITERAL\_TEXTO} \\
+Texto sem fechar & \verb|\"[^\"\\\n]*| & \cod{ERRO} \\
+Real & \cod{\{digito\}+"."\{digito\}+} & \cod{LITERAL\_FLOAT} \\
+Inteiro & \cod{\{digito\}+} & \cod{LITERAL\_INT} \\
+Identificador & \cod{\{ident\}} & \cod{ID} ou \cod{TYPE\_ID} \\
+Erro & \cod{.} (qualquer outro caractere) & \cod{ERRO} \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+A linguagem tem 23 palavras reservadas, todas em minúsculas. Como ela diferencia
+maiúsculas de minúsculas, \cod{If} e \cod{WHILE} são identificadores comuns.
+\cod{ler} e \cod{escrever} também são identificadores: chegam ao parser como
+\cod{ID} e são registrados na tabela de subprogramas como embutidos, de modo que
+uma chamada a eles é conferida como qualquer outra. Os tokens \cod{SWITCH},
+\cod{CASE} e \cod{DEFAULT} estão reservados, mas nenhuma produção os usa; um
+\cod{switch} no programa é aceito pelo léxico e rejeitado pelo parser.
+
+Todo identificador começa com uma letra ASCII e continua com letras, dígitos ou
+sublinhado. Deixamos as letras acentuadas de fora porque o código financeiro
+conversa com bibliotecas C e sistemas legados, e um nome como \cod{preço} não
+teria equivalente no C gerado. Quando o identificador já é o nome de um tipo
+registrado na tabela de tipos, o léxico devolve \cod{TYPE\_ID} em vez de
+\cod{ID}. Sem essa distinção, \cod{Conta[10] c} (declaração) e
+\cod{v[i] := 0} (atribuição) começariam igual, e o parser LALR(1) não saberia
+qual produção seguir.
+
+O literal inteiro é uma sequência de dígitos sem sinal; em \cod{-5}, o \cod{-}
+é o operador unário. O literal real exige dígitos dos dois lados do ponto
+(\cod{2.5}; \cod{2.} e \cod{.5} não são aceitos). O literal de texto fica entre
+aspas, na mesma linha e sem \cod{\textbackslash}, e vai para o C como foi
+escrito. A linguagem não tem tipo \cod{string}: o texto só é aceito como
+argumento de \cod{escrever}.
+
+\subsubsection{Casamento mais longo e palavras reservadas antes de identificador}
+
+O flex desempata com duas regras. Vence a expressão que consome mais caracteres
+(casamento mais longo, \emph{longest match}); com o mesmo comprimento, ganha a
+declarada primeiro. Pelo casamento mais longo, \cod{<=} é um token só e não
+\cod{<} seguido de \cod{=}, o mesmo valendo para \cod{:=}, \cod{>=}, \cod{!=},
+\cod{->} e \cod{**}; e \cod{2.5} é \cod{LITERAL\_FLOAT}, não \cod{LITERAL\_INT}.
+Já \cod{while} casa \cod{"while"} e \cod{\{ident\}} com o mesmo comprimento e só
+é palavra reservada porque essa regra vem antes. No caso inverso, \cod{ifx} é
+identificador, porque \cod{\{ident\}} consome três caracteres contra dois de
+\cod{"if"}.
+
+\subsubsection{Comentários, espaços e erro léxico}
+
+O comentário vai de \cod{//} até o fim da linha e é descartado, assim como os
+espaços, tabulações e quebras de linha (\verb|[ \t\r\n]+|). Não há comentário de
+bloco, então não existe comentário esquecido aberto. A última regra, \cod{.},
+pega qualquer caractere que nenhuma outra aceitou (\cod{@}, \cod{\#}, um
+\cod{\&} sozinho, cada byte de uma letra acentuada) e chama
+\cod{yyerror("caractere inválido")}, devolvendo \cod{ERRO}. Nenhuma produção
+usa esse token, então o parser rejeita o programa no mesmo ponto. Com
+\cod{tests/invalido/05\_caractere\_invalido.txt}, a saída é:
+
+\begin{lstlisting}[style=saida]
+linha 3: caractere inválido perto de '@'
+linha 3: syntax error perto de '@'
+REJEITADO: programa contém erro
+\end{lstlisting}
+
+Literais mal formados como \cod{10.50.3} ou \cod{3x} formam sequências de
+tokens válidas (\cod{LITERAL\_FLOAT DOT}, \cod{LITERAL\_INT ID}) e são
+rejeitados pelo parser, com \cod{syntax error perto de '.'} ou \cod{'x'} na
+linha certa.

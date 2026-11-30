@@ -1,8 +1,107 @@
 % Issue #29: nível semântico.
-% - Tipos (int, float, bool, arrays, matrizes, registros) e equivalência de tipos
-% - Coerção de int para float e o que é proibido
-% - Escopos: declarar antes de usar, duplicata no mesmo escopo, shadowing em escopo aninhado
-% - Constantes, subprogramas (proc/func, valor e ref, recursão) e os embutidos ler/escrever
 
 \subsection{Semântica}
 \label{sec:semantica}
+
+\subsubsection{Tipos}
+
+Os tipos primitivos são \cod{int}, \cod{float} e \cod{bool}. A partir deles a
+linguagem constrói arrays de tamanho fixo (\cod{int[10]}), matrizes como arrays
+de arrays (\cod{int[MAX][MAX]}), registros declarados com \cod{type} e ponteiros
+para registros (\cod{\^{}No}). O tamanho de um array é um literal ou uma
+constante \cod{int}, sempre maior que zero, conhecido em tempo de compilação.
+O registro agrupa campos nomeados, acessados com \cod{.}:
+
+\begin{lstlisting}[style=lastro]
+type rational_t {
+    int numerador;
+    int denominador;
+};
+
+func criar_racional(int num, int den) -> rational_t {
+    rational_t r := {num, den};
+    return r;
+}
+\end{lstlisting}
+
+Um registro pode conter a si mesmo só por ponteiro (\cod{\^{}No prox}). O
+ponteiro é criado com \cod{novo No}, que devolve um registro zerado, e o valor
+\cod{nulo} cabe em qualquer \cod{\^{}T}. Ponteiros só se comparam com \cod{=} e
+\cod{!=}, e \cod{p.campo} acessa o campo do registro apontado. Esse recurso foi
+acrescentado para a árvore binária e as listas encadeadas dos problemas de
+avaliação; a liberação automática prevista no Problema~2 não foi implementada
+(Seção~\ref{sec:limitacoes}).
+
+A equivalência de tipos é por nome para primitivos e registros (dois registros
+com os mesmos campos e nomes diferentes são tipos diferentes) e estrutural para
+arrays e ponteiros: \cod{int[3]} é igual a \cod{int[3]} em qualquer lugar, e
+\cod{int[3]} é diferente de \cod{int[4]}. Atribuir um array ou registro copia o
+valor inteiro.
+
+\subsubsection{Expressões e coerção}
+
+Os operadores aritméticos exigem operandos numéricos; os relacionais
+(\cod{<}, \cod{<=}, \cod{>}, \cod{>=}) também, e devolvem \cod{bool}; \cod{=} e
+\cod{!=} aceitam dois números, dois \cod{bool} ou dois ponteiros; \cod{\&\&},
+\cod{||} e \cod{!} exigem \cod{bool}. A potência \cod{**} aceita base \cod{int}
+ou \cod{float} e expoente \cod{int}. A divisão entre inteiros é inteira.
+
+A única coerção implícita é de \cod{int} para \cod{float}, porque ela não perde
+informação. Ela acontece numa expressão mista (\cod{1 + 2.5} é \cod{float}), na
+inicialização e na atribuição a um \cod{float}, no argumento por valor de um
+parâmetro \cod{float} e no retorno de uma função \cod{float}. No C ela aparece
+como \cod{((double)x)}. O sentido contrário, de \cod{float} para \cod{int}, é
+proibido em qualquer contexto, assim como qualquer conversão envolvendo
+\cod{bool}: \cod{int x := true} e \cod{while (1)} são erros. Num sistema
+financeiro, truncar silenciosamente um valor é exatamente o tipo de defeito que
+a linguagem deve impedir. Parâmetros \cod{ref} não têm coerção: o tipo do
+argumento tem de ser idêntico ao do parâmetro, porque o subprograma escreve na
+própria variável de quem chamou.
+
+\subsubsection{Escopos e declarações}
+
+O escopo é estático. Há um escopo global (constantes e tipos), um escopo por
+subprograma (parâmetros e variáveis locais) e um escopo por bloco de
+\cod{if}, \cod{else}, \cod{while} e \cod{for}. Todo nome tem de ser declarado
+antes do uso, e a declaração só passa a valer depois do inicializador: em
+\cod{int x := x + 1}, o \cod{x} da direita é o de um escopo de fora ou um erro.
+Declarar duas vezes o mesmo nome no mesmo escopo é erro, assim como dar a uma
+variável o nome de um subprograma ou de um tipo.
+
+Num escopo aninhado, o mesmo nome pode ser declarado de novo e esconde o de fora
+até o fim do bloco (sombreamento, \emph{shadowing}). No Problema~2 tínhamos
+decidido proibir o sombreamento; os critérios de avaliação do compilador pedem
+que nomes repetidos em escopos aninhados sejam aceitos, e a implementação segue
+o enunciado. O exemplo abaixo imprime 1 e depois 0:
+
+\begin{lstlisting}[style=lastro]
+proc main() {
+    int t := 0;
+    if (t = 0) {
+        int t := 1;
+        escrever(t);
+    }
+    escrever(t);
+}
+\end{lstlisting}
+
+\subsubsection{Constantes, subprogramas e embutidos}
+
+Constantes são declaradas no nível global, com tipo primitivo e um literal
+(\cod{const int MAX := 100;}), e não podem ser alvo de atribuição nem passadas
+como \cod{ref}. Uma constante \cod{int} pode dar o tamanho de um array.
+
+Subprogramas são globais, não se aninham e podem ser recursivos. Como não há
+declaração antecipada, um subprograma só chama os que foram declarados antes
+dele e a si mesmo, e a recursão mútua não é possível. O procedimento não pode
+devolver valor e não pode ser usado numa expressão; a função tem de ter ao menos
+um \cod{return} com valor do tipo declarado e não pode devolver array (o array
+volta por um parâmetro \cod{ref}). A chamada confere a quantidade de
+argumentos, o tipo de cada um e a marca \cod{ref}, que tem de aparecer nos dois
+lados ou em nenhum. O programa tem de ter \cod{proc main()} sem parâmetros.
+
+Os embutidos recebem exatamente um argumento escalar. \cod{ler(ref x)} lê um
+\cod{int}, \cod{float} ou \cod{bool} (digitado como número) da entrada e exige \cod{ref}; \cod{escrever(e)}
+imprime um valor \cod{int}, \cod{float} ou \cod{bool}, ou um literal de texto,
+seguido de quebra de linha. O detalhamento de como cada regra é verificada está
+na Seção~\ref{sec:verificacoes}.

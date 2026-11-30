@@ -1,7 +1,108 @@
-% Issue #29: nível sintático.
-% - Gramática BNF completa, gerada do parser.y final (também em docs/gramatica-bnf.md)
-% - Precedência e associatividade dos operadores
-% - Chaves obrigatórias eliminando o dangling-else
+% Issue #29: nível sintático. A mesma gramática está em docs/gramatica-bnf.md.
 
 \subsection{Sintaxe}
 \label{sec:sintaxe}
+
+A gramática abaixo é a do \cod{src/parser/parser.y}, sem as ações semânticas e
+sem as produções auxiliares que só abrem escopo (\cod{abre\_bloco},
+\cod{abre\_laco}, \cod{fecha\_bloco}, \cod{nome\_sub}). Terminais entre aspas são
+palavras reservadas e símbolos; \cod{ID}, \cod{TYPE\_ID} e os literais vêm do
+léxico. O bison gera para ela um parser LALR(1) sem nenhum conflito.
+
+\begin{lstlisting}[style=saida,basicstyle=\ttfamily\scriptsize]
+<programa>     ::= <globais> <subprogs> | <subprogs>
+<globais>      ::= <global> | <global> <globais>
+<global>       ::= <decl_const> | <decl_type>
+<decl_const>   ::= "const" <tipo_prim> ID ":=" <literal> ";"
+<decl_type>    ::= "type" <name> "{" <fields> "}" ";"
+<name>         ::= ID | TYPE_ID
+<fields>       ::= <field> | <field> <fields>
+<field>        ::= <tipo> <name> ";"
+
+<subprogs>     ::= <subprog> | <subprog> <subprogs>
+<subprog>      ::= "proc" <assinatura> <corpo>
+                 | "func" <assinatura> "->" <tipo> <corpo>
+<assinatura>   ::= ID "(" ")" | ID "(" <params> ")"
+<params>       ::= <param> | <param> "," <params>
+<param>        ::= <tipo> ID | "ref" <tipo> ID
+
+<tipo>         ::= <tipo_base> | <tipo> "[" <tamanho> "]"
+<tipo_base>    ::= <tipo_prim> | TYPE_ID | "^" <tipo_base>
+<tipo_prim>    ::= "int" | "float" | "bool"
+<tamanho>      ::= ID | LITERAL_INT
+<tamanhos>     ::= <tamanho> | <tamanhos> "," <tamanho>
+
+<corpo>        ::= "{" "}" | "{" <cmds> "}"
+<bloco>        ::= "{" "}" | "{" <cmds> "}"
+<cmds>         ::= <cmd> | <cmd> <cmds>
+<cmd>          ::= <decl_var> | <atrib> | <chamada> ";"
+                 | <if_stmt> | <while_stmt> | <for_stmt>
+                 | "break" ";" | "continue" ";"
+                 | "return" ";" | "return" <expr> ";"
+<decl_var>     ::= <tipo> ID ":=" <expr> ";"
+                 | <tipo> ID ":=" "[" <expr> ";" <tamanhos> "]" ";"
+                 | <tipo> ID ":=" "{" <record_values> "}" ";"
+<record_values>::= <expr> | <expr> "," <record_values>
+<atrib>        ::= <alvo> ":=" <expr> ";"
+<alvo>         ::= ID | <alvo> "[" <expr> "]" | <alvo> "." <name>
+<chamada>      ::= ID "(" ")" | ID "(" <args> ")"
+<args>         ::= <arg> | <arg> "," <args>
+<arg>          ::= <expr> | LITERAL_TEXTO | "ref" <alvo>
+
+<cond>         ::= "(" <expr> ")"
+<if_stmt>      ::= "if" <cond> <bloco>
+                 | "if" <cond> <bloco> "else" <if_stmt>
+                 | "if" <cond> <bloco> "else" <bloco>
+<while_stmt>   ::= "while" <cond> <bloco>
+<for_stmt>     ::= "for" "(" "int" ID ":=" <expr> "to" <expr> ")" <corpo>
+
+<expr>         ::= <expr> "||" <conj> | <conj>
+<conj>         ::= <conj> "&&" <rel> | <rel>
+<rel>          ::= <soma> <op_rel> <soma> | <soma>
+<op_rel>       ::= "=" | "!=" | "<" | "<=" | ">" | ">="
+<soma>         ::= <soma> "+" <termo> | <soma> "-" <termo> | <termo>
+<termo>        ::= <termo> "*" <pot> | <termo> "/" <pot> | <pot>
+<pot>          ::= <fator> "**" <pot> | <fator>
+<fator>        ::= <literal> | <alvo> | <chamada> | "(" <expr> ")"
+                 | "-" <fator> | "!" <fator> | "nulo" | "novo" TYPE_ID
+<literal>      ::= LITERAL_INT | LITERAL_FLOAT | "true" | "false"
+\end{lstlisting}
+
+Alguns pontos da gramática refletem decisões de projeto. Constantes e tipos só
+podem ser declarados no nível global, antes dos subprogramas, e a constante só
+aceita um literal, como fixamos no Problema~2. Não há comando avulso fora de
+subprograma nem bloco avulso dentro dele: as chaves só aparecem em corpos de
+subprograma e de estruturas de controle. Toda declaração de variável tem
+inicializador; ela pode ser uma expressão, o preenchimento \cod{[e; n, m]} de
+um array ou matriz, ou a lista \cod{\{v1, v2\}} com um valor por campo de um
+registro. A atribuição usa \cod{:=} e a igualdade usa \cod{=}, para que trocar
+um pelo outro seja erro de sintaxe e não um bug silencioso. O alvo de atribuição
+e de \cod{ref} é sempre um \cod{<alvo>} (nome, índice ou campo), então
+\cod{ref 3} e \cod{f() := 1} são rejeitados pela própria gramática.
+
+\subsubsection{Precedência e associatividade}
+
+A gramática não usa \cod{\%left} nem \cod{\%right}: a precedência está nos
+níveis de não terminais, do mais fraco ao mais forte, \cod{||}, \cod{\&\&}, os
+relacionais, \cod{+} e \cod{-}, \cod{*} e \cod{/}, \cod{**} e os unários. Os
+binários aritméticos e lógicos são recursivos à esquerda e por isso associam à
+esquerda: \cod{10 - 3 - 2} vale 5. A potência é recursiva à direita, então
+\cod{2 ** 3 ** 2} é \cod{2 ** (3 ** 2)}. Os relacionais não são recursivos
+(\cod{<soma> <op\_rel> <soma>}), o que torna \cod{a < b < c} erro de sintaxe;
+em finanças, uma comparação encadeada quase sempre é um engano. Para um sistema
+financeiro, a ordem de avaliação de \cod{saldo - taxa - juros} fica escrita na
+própria gramática e não depende de regra de desempate do gerador. O documento
+\cod{docs/conflitos.md} mostra, estado por estado do \cod{build/y.output}, onde
+o parser decide cada um desses casos.
+
+\subsubsection{Chaves obrigatórias e o dangling else}
+
+Em \cod{if}, \cod{else}, \cod{while} e \cod{for} o corpo é sempre um bloco
+entre chaves. Com isso, em \cod{if (a) \{ if (b) \{ \ldots{} \} else \{ \ldots{} \} \}}
+o \cod{else} pertence obrigatoriamente ao \cod{if} cujas chaves ainda estão
+abertas, e o conflito shift-reduce do dangling else não existe. A única exceção
+é \cod{else if}, que a produção \cod{"else" <if\_stmt>} aceita sem chaves
+extras, sem reabrir a ambiguidade, porque o \cod{if} de dentro também exige
+bloco. O alvo \cod{make conflitos} compila uma variante da gramática com
+\cod{if} sem chaves, que tem um conflito shift-reduce, e mostra que a gramática
+real tem zero.
