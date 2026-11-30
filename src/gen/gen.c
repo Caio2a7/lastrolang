@@ -167,6 +167,16 @@ static int limite_fixo(Atr fim, const char *corpo) {
     return 1;
 }
 
+/* Número do rótulo na última linha de cod ("_L7: ;"), ou 0. */
+static int rotulo_final(const char *cod) {
+    size_t n = strlen(cod);
+    if (n < 2) return 0;
+    const char *p = cod + n - 2;
+    while (p > cod && p[-1] != '\n') p--;
+    int k, fim = 0;
+    return sscanf(p, "_L%d: ;\n%n", &k, &fim) == 1 && p[fim] == '\0' ? k : 0;
+}
+
 static char *nega(Atr c) {
     return cod_fmt("!(%s)", c.cod);
 }
@@ -272,9 +282,15 @@ char *gen_if(Atr c, const char *entao, const char *senao) {
     if (!senao) {
         return cod_fmt("if (%s) goto _L%d;\n%s_L%d: ;\n", nega(c), fora, entao, fora);
     }
-    int fim = novo();
-    return cod_fmt("if (%s) goto _L%d;\n%sgoto _L%d;\n_L%d: ;\n%s_L%d: ;\n",
-                   nega(c), fora, entao, fim, fora, senao, fim);
+    /* else if: o if de dentro já termina num rótulo, que serve de fim para este também */
+    int fim = rotulo_final(senao);
+    char *rot_fim = "";
+    if (!fim) {
+        fim = novo();
+        rot_fim = cod_fmt("_L%d: ;\n", fim);
+    }
+    return cod_fmt("if (%s) goto _L%d;\n%sgoto _L%d;\n_L%d: ;\n%s%s",
+                   nega(c), fora, entao, fim, fora, senao, rot_fim);
 }
 
 char *gen_while(Laco l, Atr c, const char *corpo) {
