@@ -52,7 +52,7 @@ gcc -Wall -Werror -o programa programa.c && ./programa  # compila o C gerado e e
 ./build/compilador -s < programa.txt  # imprime as tabelas de tipos, subprogramas e símbolos no lugar do C
 make run P=tests/valido/03_funcao_juros.txt  # traduz, compila com gcc -Wall -Werror e executa
 
-make test                             # válidos passam pelo gcc; inválidos léxicos, sintáticos e semânticos têm de dar erro
+make test                             # tabelas e tipos; válidos e programas/ passam pelo gcc e a saída é comparada com o .out; inválidos têm de dar erro
 make test-tabelas / make test-tipos   # testes em C das tabelas, escopos e tipos, sem o parser
 make conflitos                        # resume os conflitos do autômato LALR (build/y.output)
 make test-conflitos                   # associatividade, precedência, if aninhado e dangling else (docs/conflitos.md)

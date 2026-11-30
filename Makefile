@@ -54,15 +54,22 @@ run: $(TARGET)
 
 # ---------------------------------------------------------------- testes
 
-# Três grupos; o make para no primeiro grupo com falha.
-#   tests/valido/            o compilador aceita, e o C gerado passa pelo gcc -Wall -Werror
-#   tests/invalido/          o compilador rejeita com a mensagem do comentário "// erro: linha N: ..."
-#   tests/semantic/invalido/ o compilador rejeita com pelo menos um "erro semântico"
-test: $(TARGET)
-	@echo "== Válidos =="
-	@falhas=0; for f in tests/valido/*.txt; do \
-		if ./$(TARGET) < $$f > $(BUILD)/teste.c 2>/dev/null && $(CGEN) -o $(BUILD)/teste $(BUILD)/teste.c; \
-		then echo "OK      $$f"; else echo "FALHOU  $$f"; falhas=$$((falhas+1)); fi; \
+# Roda antes os testes em C (test-tabelas e test-tipos) e depois três grupos; o make para no
+# primeiro grupo com falha.
+#   tests/valido/ e programas/  o compilador aceita e o C gerado passa pelo gcc -Wall -Werror; se
+#                               existe X.out, o binário roda com a entrada X.in (ou vazia) e a
+#                               saída tem de ser igual a X.out
+#   tests/invalido/             o compilador rejeita com a mensagem do comentário "// erro: linha N: ..."
+#   tests/semantic/invalido/    o compilador rejeita com pelo menos um "erro semântico"
+test: $(TARGET) test-tabelas test-tipos
+	@echo "== Válidos e programas =="
+	@falhas=0; for f in tests/valido/*.txt programas/*.txt; do \
+		b=$${f%.txt}; ent=/dev/null; [ -f $$b.in ] && ent=$$b.in; \
+		if ./$(TARGET) < $$f > $(BUILD)/teste.c 2>/dev/null && $(CGEN) -o $(BUILD)/teste $(BUILD)/teste.c && \
+		   { [ ! -f $$b.out ] || timeout 10 ./$(BUILD)/teste < $$ent | diff $$b.out - > $(BUILD)/diff; }; \
+		then echo "OK      $$f"; \
+		else echo "FALHOU  $$f"; [ -s $(BUILD)/diff ] && sed 's/^/        /' $(BUILD)/diff; falhas=$$((falhas+1)); fi; \
+		rm -f $(BUILD)/diff; \
 	done; echo "$$falhas falha(s)"; echo; [ $$falhas -eq 0 ]
 	@echo "== Inválidos (léxicos e sintáticos) =="
 	@falhas=0; for f in tests/invalido/*.txt; do \

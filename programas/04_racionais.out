@@ -1,0 +1,58 @@
+Operandos
+O numerador fica acima da barra e o denominador abaixo.
+
+
+a
+
+2
+----
+9
+
+
+b
+
+6
+----
+13
+
+
+e (a com numerador e denominador dobrados)
+4
+----
+18
+
+Comparações
+a = e
+true
+a = b
+false
+
+Soma (a + b)
+80
+----
+117
+
+Negação (-a)
+-2
+----
+9
+
+Subtração (a - b)
+-28
+----
+117
+
+Multiplicação (a * b)
+12
+----
+117
+
+Inverso (1 / a)
+9
+----
+2
+
+Divisão (a / b)
+26
+----
+54
