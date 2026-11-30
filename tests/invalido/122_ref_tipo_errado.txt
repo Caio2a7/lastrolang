@@ -1,0 +1,8 @@
+proc zera(ref float x) {
+    x := 0.0;
+}
+proc main() {
+    int n := 1;
+    zera(ref n);
+}
+// erro: linha 6: erro semântico: argumento 1 ('ref') de 'zera' incompatível: esperado 'float', recebeu 'int'

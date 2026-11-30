@@ -1,0 +1,42 @@
+// Por valor o subprograma mexe numa cópia; por ref mexe na variável de quem chamou.
+// Cada valor é impresso antes e depois da chamada.
+proc por_valor(int x, int[3] v) {
+    x := 99;
+    v[0] := 99;
+}
+
+proc por_ref(ref int x, ref int[3] v) {
+    x := 77;
+    v[0] := 77;
+}
+
+proc dobra(ref int x) {
+    x := x * 2;
+}
+
+proc mostra_float(float f) {
+    escrever(f + 0.5);
+}
+
+proc main() {
+    int n := 1;
+    int[3] a := [1; 3];
+
+    escrever(n);             // saida: 1
+    escrever(a[0]);          // saida: 1
+    por_valor(n, a);
+    escrever(n);             // saida: 1
+    escrever(a[0]);          // saida: 1
+
+    por_ref(ref n, ref a);
+    escrever(n);             // saida: 77
+    escrever(a[0]);          // saida: 77
+
+    escrever(a[2]);          // saida: 1
+    dobra(ref a[2]);         // ref em elemento de array
+    escrever(a[2]);          // saida: 2
+    escrever(a[1]);          // saida: 1
+
+    mostra_float(2);         // int vira float no argumento por valor
+                             // saida: 2.5
+}
