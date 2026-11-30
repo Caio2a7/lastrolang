@@ -32,9 +32,9 @@ char *c_decl(const TypeDesc *t, const char *nome);
 /* "{\n" + cmds indentados + "}\n". */
 char *gen_bloco(const char *cmds);
 
-/* int x = e;  arrays copiam com memcpy. sombra = 1 quando x esconde um nome de fora:
- * e é calculado antes num temporário, porque em C o x novo já valeria dentro de e. */
-char *gen_decl(const TypeDesc *t, const char *nome, Atr e, int sombra);
+/* int x = e;  arrays copiam com memcpy. Se e usa o nome x (o x de fora, em Lastro), e é
+ * calculado antes num temporário, porque em C o x novo já valeria dentro de e. */
+char *gen_decl(const TypeDesc *t, const char *nome, Atr e);
 
 /* int[n][m] v := [e; n, m]: laços aninhados de preenchimento com goto, um por tamanho (k). */
 char *gen_decl_preenche(const TypeDesc *t, const char *nome, Atr e, int k);

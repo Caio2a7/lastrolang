@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -110,16 +111,43 @@ char *gen_bloco(const char *cmds) {
     return cod_fmt("{\n%s}\n", indenta(cmds));
 }
 
+/* Próximo identificador C a partir de *p: devolve onde começa, põe o tamanho em *n e avança
+ * *p para depois dele; NULL quando acabou. */
+static const char *prox_id(const char **p, size_t *n) {
+    const char *s = *p;
+    while (*s && !isalpha((unsigned char)*s) && *s != '_') s++;
+    if (!*s) return NULL;
+    const char *q = s;
+    while (isalnum((unsigned char)*q) || *q == '_') q++;
+    *p = q;
+    *n = q - s;
+    return s;
+}
+
+/* Os n caracteres de nome aparecem em cod como identificador inteiro. Um acerto por acaso
+ * (dentro de um texto, por exemplo) só custa um temporário a mais. */
+static int usa_nome_n(const char *cod, const char *nome, size_t n) {
+    size_t m;
+    for (const char *id; (id = prox_id(&cod, &m));) {
+        if (m == n && strncmp(id, nome, n) == 0) return 1;
+    }
+    return 0;
+}
+
+static int usa_nome(const char *cod, const char *nome) {
+    return usa_nome_n(cod, nome, strlen(nome));
+}
+
 static char *nega(Atr c) {
     return cod_fmt("!(%s)", c.cod);
 }
 
-char *gen_decl(const TypeDesc *t, const char *nome, Atr e, int sombra) {
-    if (sombra) {
+char *gen_decl(const TypeDesc *t, const char *nome, Atr e) {
+    if (usa_nome(e.cod, nome)) {
         /* "int x := x + 1" num escopo de dentro: em Lastro o x da direita é o de fora, mas em C
          * o x novo já vale no próprio inicializador. O valor passa antes por um temporário. */
         char *tmp = cod_fmt("_t%d", novo());
-        return cod_fmt("%s%s", gen_decl(t, tmp, e, 0), gen_decl(t, nome, atr(tmp, e.tipo, e.linha), 0));
+        return cod_fmt("%s%s", gen_decl(t, tmp, e), gen_decl(t, nome, atr(tmp, e.tipo, e.linha)));
     }
     if (t->kind == K_ARRAY) {  /* C não atribui array */
         return cod_fmt("%s;\nmemcpy(%s, %s, sizeof %s);\n", c_decl(t, nome), nome, e.cod, nome);
@@ -156,7 +184,7 @@ char *gen_decl_preenche(const TypeDesc *t, const char *nome, Atr e, int k) {
     /* o valor é calculado uma vez, antes do laço e antes de declarar o array:
      * em "int[3] v := [v[0]; 3]" num escopo de dentro, o v[0] é o v de fora */
     return cod_fmt("%s%s;\n%s",
-                   gen_decl(elem, valor, coage(e, elem), 0),
+                   gen_decl(elem, valor, coage(e, elem)),
                    c_decl(t, nome),
                    preenche(t, nome, atr(valor, (TypeDesc *)elem, e.linha), k));
 }
@@ -194,7 +222,7 @@ char *gen_decl_registro(TypeDesc *t, const char *nome, const Arg *valores, int l
     if (campo || valores) {
         erro_semantico(linha, "quantidade de valores incompatível na inicialização de '%s'", nome);
     } else {
-        decl = gen_decl(t, nome, atr(tmp, t, linha), 0);
+        decl = gen_decl(t, nome, atr(tmp, t, linha));
         res = cod_fmt("%s%s", cod, decl);
         free(decl);
     }

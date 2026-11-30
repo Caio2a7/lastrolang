@@ -279,9 +279,8 @@ cmd
 decl_var
     : tipo ID ASSIGN expr SEMI  {
             verifica_atribuicao($1, $4.tipo, $4.linha, "inicialização");
-            int sombra = find_name($2) != NULL;  /* esconde um nome de fora: o C precisa de temporário */
             declare_var($2, C_VAR, $1, 0, yylineno);
-            $$ = gen_decl($1, $2, coage($4, $1), sombra);
+            $$ = gen_decl($1, $2, coage($4, $1));
         }
     | tipo ID ASSIGN LBRACKET expr SEMI tamanhos RBRACKET SEMI {
             declare_var($2, C_VAR, $1, 0, yylineno);
