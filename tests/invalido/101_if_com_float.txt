@@ -1,0 +1,6 @@
+proc main() {
+    float x := 2.5;
+    if (x) {
+    }
+}
+// erro: linha 3: erro semântico: condição tem de ser 'bool', mas recebeu 'float'

@@ -142,6 +142,13 @@ int verifica_atribuicao(const TypeDesc *destino, const TypeDesc *origem, int lin
     return 0;
 }
 
+void verifica_tipo(Atr e, TypeDesc *esperado, const char *ctx) {
+    if (e.tipo->kind == K_ERRO || type_equal(e.tipo, esperado)) return;
+    char *s = type_str(e.tipo);
+    erro_semantico(e.linha, "%s tem de ser '%s', mas recebeu '%s'", ctx, esperado->name, s);
+    free(s);
+}
+
 Atr verifica_indexacao(Atr base, Atr idx, int linha) {
     char *cod = cod_fmt("%s[%s]", base.cod, idx.cod);
     if (idx.tipo->kind != K_ERRO && idx.tipo->kind != K_INT) {

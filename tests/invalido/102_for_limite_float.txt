@@ -1,0 +1,5 @@
+proc main() {
+    for (int i := 1 to 2.5) {
+    }
+}
+// erro: linha 2: erro semântico: limite do for tem de ser 'int', mas recebeu 'float'

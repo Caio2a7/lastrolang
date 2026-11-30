@@ -43,6 +43,9 @@ Atr coage(Atr e, const TypeDesc *destino);
 /* Verifica atribuição/inicialização; reporta erro em 'linha' se incompatível. */
 int verifica_atribuicao(const TypeDesc *destino, const TypeDesc *origem, int linha, const char *ctx);
 
+/* Exige que e tenha o tipo esperado (ex.: condição bool); reporta erro com ctx. */
+void verifica_tipo(Atr e, TypeDesc *esperado, const char *ctx);
+
 /* Verifica indexação base[idx]: exige array e índice int; devolve o atributo do elemento.
  * Matriz é array de array, então a[i][j] é (a[i])[j]: mais índices que dimensões cai em "não é array". */
 Atr verifica_indexacao(Atr base, Atr idx, int linha);

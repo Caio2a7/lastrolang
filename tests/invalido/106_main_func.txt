@@ -1,0 +1,4 @@
+func main() -> int {
+    return 0;
+}
+// erro: linha 1: erro semântico: main tem de ser 'proc main()', sem parâmetros
