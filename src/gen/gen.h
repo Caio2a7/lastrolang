@@ -57,7 +57,8 @@ char *gen_while(Laco l, Atr c, const char *corpo);
  * recalculado a cada volta, sempre com o mesmo valor (veja limite_fixo). */
 char *gen_for(Laco l, const char *var, Atr ini, Atr fim, const char *corpo);
 
-/* Cabeçalho e corpo de um subprograma; main vira int main(void). */
+/* Cabeçalho e corpo de um subprograma; main vira int main(void). Rótulos e temporários são
+ * renumerados a partir de 1 em cada subprograma. */
 char *gen_sub(const Subprog *sub, const char *corpo);
 
 char *gen_decl_type(const TypeDesc *t);

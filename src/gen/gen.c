@@ -37,11 +37,13 @@ const char *gen_prologo =
     "}\n"
     "\n";
 
-/* Número novo e único no programa: nomeia rótulos (_L3) e temporários (_t4).
- * Nomes Lastro começam por letra, então não colidem com esses. */
+/* Número novo e único no programa: nomeia rótulos (_L3) e temporários (_t4). renumera() os
+ * troca depois pela ordem em que aparecem em cada função. Nomes Lastro começam por letra,
+ * então não colidem com esses. */
+static int n_novo = 0;
+
 static int novo(void) {
-    static int n = 0;
-    return ++n;
+    return ++n_novo;
 }
 
 #define MAX_LACOS 256
@@ -175,6 +177,41 @@ static int rotulo_final(const char *cod) {
     while (p > cod && p[-1] != '\n') p--;
     int k, fim = 0;
     return sscanf(p, "_L%d: ;\n%n", &k, &fim) == 1 && p[fim] == '\0' ? k : 0;
+}
+
+/* Renumera os _Ln e _tn de uma função na ordem em que aparecem, a partir de 1. Os números de
+ * novo() saem fora de ordem porque o parser monta o if de dentro antes do de fora. Rótulo em
+ * C só vale dentro da função, então recomeçar em cada uma não colide. */
+static char *renumera(const char *s) {
+    int *num = calloc(n_novo + 1, sizeof *num), n_rot = 0, n_tmp = 0;
+    char *out;
+    size_t tam;
+    FILE *f = open_memstream(&out, &tam);
+    if (!num || !f) {
+        perror("renumera");
+        exit(1);
+    }
+    for (const char *q; *s; s = q) {
+        q = s + 1;
+        if (*s == '"') {  /* texto de escrever: copiado sem olhar dentro */
+            while (*q && *q != '"') q += *q == '\\' && q[1] ? 2 : 1;
+            q += *q == '"';
+        } else if (isalpha((unsigned char)*s) || *s == '_') {
+            while (isalnum((unsigned char)*q) || *q == '_') q++;
+            size_t n = q - s;
+            if (n > 2 && s[0] == '_' && (s[1] == 'L' || s[1] == 't') &&
+                strspn(s + 2, "0123456789") == n - 2 && atoi(s + 2) <= n_novo) {
+                int k = atoi(s + 2);
+                if (!num[k]) num[k] = s[1] == 'L' ? ++n_rot : ++n_tmp;
+                fprintf(f, "_%c%d", s[1], num[k]);
+                continue;
+            }
+        }
+        fwrite(s, 1, q - s, f);
+    }
+    fclose(f);
+    free(num);
+    return out;
 }
 
 static char *nega(Atr c) {
@@ -358,8 +395,8 @@ char *gen_sub(const Subprog *sub, const char *corpo) {
     }
 
     char *fim = eh_main && !sub->is_func ? "return 0;\n" : "";
-    return cod_fmt("%s %s(%s) {\n%s}\n\n", ret, sub->name, *params ? params : "void",
-                   indenta(cod_fmt("%s%s%s", copias, corpo, fim)));
+    return renumera(cod_fmt("%s %s(%s) {\n%s}\n\n", ret, sub->name, *params ? params : "void",
+                            indenta(cod_fmt("%s%s%s", copias, corpo, fim))));
 }
 
 #define PREFIXO_CAMPO "_campo_"

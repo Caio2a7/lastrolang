@@ -130,7 +130,7 @@ programa.lastro → analisador léxico → analisador sintático → análise se
 
 ### C simplificado
 
-O C gerado não usa `while`, `for` nem `else`: todo controle de fluxo vira `if (!cond) goto _Ln;` e rótulos `_Ln: ;`. `break` e `continue` são `goto` para os rótulos do laço mais interno. Os demais pontos da tradução:
+O C gerado não usa `while`, `for` nem `else`: todo controle de fluxo vira `if (!cond) goto _Ln;` e rótulos `_Ln: ;`. `break` e `continue` são `goto` para os rótulos do laço mais interno. Rótulos `_Ln` e temporários `_tN` são numerados a partir de 1 em cada função, na ordem em que aparecem. Os demais pontos da tradução:
 
 | Lastro | C gerado |
 |---|---|
