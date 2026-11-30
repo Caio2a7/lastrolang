@@ -1,0 +1,6 @@
+proc main() {
+    int x := 1;
+    float f := 2.5;
+    x := f;
+}
+// erro: linha 4: erro semântico: atribuição incompatível: esperado 'int', recebeu 'float'

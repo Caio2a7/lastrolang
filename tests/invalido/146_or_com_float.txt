@@ -1,0 +1,4 @@
+proc main() {
+    bool r := 1.5 || false;
+}
+// erro: linha 2: erro semântico: operador '||' incompatível com 'float' e 'bool'

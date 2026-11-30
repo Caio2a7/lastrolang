@@ -1,0 +1,4 @@
+proc main() {
+    int x := 2.5;
+}
+// erro: linha 2: erro semântico: inicialização incompatível: esperado 'int', recebeu 'float'

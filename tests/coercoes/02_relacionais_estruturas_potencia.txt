@@ -1,0 +1,31 @@
+// Coerção int -> float em relacionais, igualdade, arrays, registros e potência (**).
+type Medida {
+    float valor;
+    int peso;
+};
+
+proc main() {
+    int a := 3;
+    float b := 3.5;
+
+    escrever(a < b);                    // cast: (((double)a) < b)
+                                        // saida: true
+    escrever(a = 3.0);                  // cast: (((double)a) == 3.0)
+                                        // saida: true
+    escrever(a != b);                   // cast: (((double)a) != b)
+                                        // saida: true
+
+    float[3] v := [2; 3];               // cast: ((double)2)
+    v[1] := a;                          // cast: v[1] = ((double)a);
+    escrever(v[0] + v[1] + 0.5);        // saida: 5.5
+
+    Medida m := { 5, 2 };               // cast: (m._campo_valor) = ((double)5);
+    escrever(m.valor / m.peso);         // cast: ((m._campo_valor) / ((double)(m._campo_peso)))
+                                        // saida: 2.5
+
+    float p1 := (1 + 0.5) ** 2;         // cast: pot_float((((double)1) + 0.5), 2)
+    escrever(p1);                       // saida: 2.25
+
+    float p2 := 2 ** 3;                 // cast: double p2 = ((double)pot_int(2, 3));
+    escrever(p2 + 0.5);                 // saida: 8.5
+}

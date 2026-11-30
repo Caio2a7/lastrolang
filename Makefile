@@ -88,6 +88,19 @@ test-parametros: $(TARGET)
 		then echo "OK    $$f"; else echo "FALHA $$f"; falhas=$$((falhas+1)); fi; \
 	done; echo "$$falhas falha(s)"; [ $$falhas -eq 0 ]
 
+# Coerções int -> float (critério 3A, issue #26): confere que cada "// cast:" aparece no C gerado,
+# compila com gcc -Wall -Werror e compara a saída da execução com os comentários "// saida:".
+test-coercoes: $(TARGET)
+	@falhas=0; for f in tests/coercoes/*.txt; do \
+		sed -n 's|.*// saida: ||p' $$f > $(BUILD)/esperado; \
+		sed -n 's|.*// cast: ||p' $$f > $(BUILD)/casts; \
+		if ./$(TARGET) < $$f > $(BUILD)/coercao.c 2>/dev/null && \
+		   while IFS= read -r c; do grep -qF "$$c" $(BUILD)/coercao.c || exit 1; done < $(BUILD)/casts && \
+		   $(CGEN) -o $(BUILD)/coercao $(BUILD)/coercao.c && \
+		   ./$(BUILD)/coercao | diff $(BUILD)/esperado -; \
+		then echo "OK    $$f"; else echo "FALHA $$f"; falhas=$$((falhas+1)); fi; \
+	done; echo "$$falhas falha(s)"; [ $$falhas -eq 0 ]
+
 # Testes em C, sem o parser: tabelas e pilha de escopos, e tipos das expressões.
 # As mensagens de erro que aparecem são esperadas; o resultado é a última linha (OK).
 test-tabelas: | $(BUILD)
@@ -137,4 +150,4 @@ RELATORIO.pdf: $(wildcard relatorio/*.tex relatorio/*.sty relatorio/*.bst relato
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all parser lexer compilador run test test-parametros test-tabelas test-tipos conflitos test-conflitos doc clean
+.PHONY: all parser lexer compilador run test test-parametros test-coercoes test-tabelas test-tipos conflitos test-conflitos doc clean
