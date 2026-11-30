@@ -1,7 +1,127 @@
 % Issue #35 (Documentar as instruções de geração e uso e submeter o PDF final).
-% - Pré-requisitos (gcc, flex, yacc/bison, TeX Live para o relatório)
-% - make, compilar um programa, gerar o C, rodar, make test, make doc
-% - Opções -t e -s, mensagens de erro e códigos de saída
 
 \section{Instruções de geração e uso}
 \label{sec:uso}
+
+\subsection{Pré-requisitos e geração do compilador}
+
+O compilador precisa de \cod{gcc}, \cod{flex} (chamado como \cod{lex}),
+\cod{bison} (chamado como \cod{yacc}) e \cod{make}. Para gerar este documento
+são necessários também \cod{pdflatex} e \cod{bibtex}, com os pacotes
+\cod{ebgaramond} e \cod{tikz}, presentes numa instalação completa do TeX Live.
+Na raiz do repositório, \cod{make} gera \cod{build/compilador} em três etapas,
+que também podem ser chamadas uma a uma:
+
+\begin{lstlisting}[style=saida,basicstyle=\ttfamily\footnotesize]
+make parser      # bison: parser.y -> build/y.tab.c e y.tab.h
+make lexer       # flex: lexer.l -> build/lex.yy.c (usa o y.tab.h)
+make compilador  # gcc: liga parser, léxico, semântico e geração
+\end{lstlisting}
+
+\noindent Sem o \cod{make}, os mesmos passos são:
+
+\begin{lstlisting}[style=saida,basicstyle=\ttfamily\footnotesize]
+mkdir -p build
+yacc -d -v -t -o build/y.tab.c src/parser/parser.y
+lex -o build/lex.yy.c src/lexer/lexer.l
+gcc -Wall -Isrc -Ibuild -o build/compilador \
+    build/y.tab.c build/lex.yy.c src/semantic/*.c src/gen/*.c
+\end{lstlisting}
+
+\noindent A opção \cod{-d} do \cod{yacc} gera o \cod{y.tab.h} com os códigos
+dos tokens, que o léxico inclui; \cod{-v} gera o \cod{y.output} com os estados
+do autômato; e \cod{-t} inclui o código do \emph{trace} usado pela opção
+\cod{-t} do compilador. \cod{make clean} apaga a pasta \cod{build/}.
+
+\subsection{Compilar e executar um programa}
+
+O compilador lê o programa Lastro da entrada padrão e escreve o C na saída
+padrão. O C gerado é compilado pelo \cod{gcc} como qualquer programa C:
+
+\begin{lstlisting}[style=saida]
+./build/compilador < programas/05_mdc.txt > mdc.c
+gcc -Wall -Werror -o mdc mdc.c
+echo "12 18" | ./mdc
+\end{lstlisting}
+
+\noindent O último comando imprime \cod{6}. \cod{make run P=programas/05\_mdc.txt}
+faz os três passos de uma vez, com o C e o executável em \cod{build/}, e lê a
+entrada do terminal.
+
+\subsection{Opções}
+
+Sem opções, o compilador só traduz. Com \cod{-t}, ele imprime em
+\cod{stderr} o \emph{trace} da análise sintática: cada token lido, cada
+empilhamento (\emph{shift}), cada redução (\emph{reduce}) e a pilha de estados.
+Com \cod{-s}, ele imprime as tabelas de tipos, de subprogramas e de símbolos em
+\cod{stdout}, no lugar do C, no formato da Seção~\ref{sec:tabelas}. As duas
+opções podem ser usadas juntas.
+
+\begin{lstlisting}[style=saida]
+./build/compilador -t < programa.txt > programa.c 2> trace.txt
+./build/compilador -s < programa.txt
+\end{lstlisting}
+
+\subsection{Mensagens e códigos de saída}
+
+As mensagens vão sempre para \cod{stderr}, e a última diz se o programa foi
+aceito. Um erro léxico ou sintático mostra a linha e o lexema em que foi
+detectado e encerra a análise; os erros semânticos são todos listados, seguidos
+da contagem (Seção~\ref{sec:verificacoes}):
+
+\begin{lstlisting}[style=saida,basicstyle=\ttfamily\footnotesize]
+linha 2: caractere inválido perto de '$'
+linha 2: syntax error perto de '$'
+REJEITADO: programa contém erro
+
+linha 4: erro semântico: índice 1000 fora da faixa [0, 999]
+1 erro(s) semântico(s)
+REJEITADO: programa contém erro
+\end{lstlisting}
+
+\noindent O compilador sai com código 0 quando o programa é aceito e com 1
+quando há algum erro, e nesse caso não escreve nada em \cod{stdout}. O programa
+gerado também pode terminar com código 1 durante a execução, quando um índice
+calculado sai da faixa do array ou quando \cod{ler} não encontra um número na
+entrada:
+
+\begin{lstlisting}[style=saida,basicstyle=\ttfamily\footnotesize]
+linha 4: erro em tempo de execução: índice 5 fora da faixa [0, 1]
+\end{lstlisting}
+
+\subsection{Testes}
+
+\cod{make test} compila todos os programas de \cod{tests/valido/} e confere que
+o C gerado passa pelo \cod{gcc -Wall -Werror}; depois confere que cada programa
+de \cod{tests/invalido/} é rejeitado com código 1 e com a mensagem escrita no
+comentário \cod{// erro:} do próprio arquivo, e que cada um de
+\cod{tests/semantic/invalido/} produz ao menos um erro semântico. Os demais
+alvos cobrem partes específicas:
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.6cm}>{\raggedright\arraybackslash}p{10.4cm}@{}}
+\toprule
+Alvo & O que confere \\
+\midrule
+\endhead
+\cod{make test-parametros} & Executa os programas de \cod{tests/parametros/} e
+  compara a saída com os comentários \cod{// saida:} (passagem por valor e por
+  \cod{ref}). \\
+\cod{make test-coercoes} & Confere que cada \cod{// cast:} aparece no C gerado e
+  compara a saída da execução (coerção de \cod{int} para \cod{float}). \\
+\cod{make test-tabelas} & Testa em C, sem o parser, as tabelas e a pilha de
+  escopos. \\
+\cod{make test-tipos} & Testa em C, sem o parser, o tipo das expressões. \\
+\cod{make conflitos} & Mostra que a gramática do compilador não tem conflitos e
+  que a variante com \cod{if} sem chaves tem um \emph{shift-reduce}. \\
+\cod{make test-conflitos} & Associatividade, precedência, \cod{if} aninhado e o
+  \emph{dangling else}. \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection{Geração deste documento}
+
+\cod{make doc} gera o \cod{RELATORIO.pdf} na raiz a partir de \cod{relatorio/}.
+Os arquivos auxiliares do \LaTeX{} ficam em \cod{build/relatorio/}, e em caso de
+erro o \cod{make} indica o \cod{main.log} a consultar.
