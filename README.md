@@ -52,6 +52,7 @@ make test-tabelas / make test-tipos   # testes em C das tabelas, escopos e tipos
 make conflitos                        # resume os conflitos do autômato LALR (build/y.output)
 make test-conflitos                   # associatividade, precedência, if aninhado e dangling else (docs/conflitos.md)
 make test-parametros                  # parâmetros por valor e ref, conferidos executando o binário
+make test-coercoes                    # coerções int -> float: confere os casts no .c e a saída do binário
 
 make doc                              # gera RELATORIO.pdf a partir de relatorio/ (LaTeX, modelo SBC)
 make clean                            # remove build/

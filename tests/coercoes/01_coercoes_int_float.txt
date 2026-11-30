@@ -1,0 +1,38 @@
+// Coerções int -> float (critério 3A): confere o cast explícito ((double)...) no C gerado
+// e o resultado impresso em execução.
+const float DOIS := 2;                  // cast: static const double DOIS = ((double)2);
+
+func metade(float v) -> float {
+    return v / 2;                       // cast: (v / ((double)2))
+}
+
+func triplo_real(int n) -> float {
+    return n * 3;                       // cast: return ((double)(n * 3));
+}
+
+proc main() {
+    float s1 := 1 + 2.5;                // cast: (((double)1) + 2.5)
+    escrever(s1);                       // saida: 3.5
+
+    float x := 2.5;
+    float y := 1.25;
+    int c := 3;
+    escrever(x * x - y + c);            // cast: (((x * x) - y) + ((double)c))
+                                        // saida: 8
+
+    escrever(c / 2);                    // saida: 1
+    escrever(c / 2.0);                  // cast: (((double)c) / 2.0)
+                                        // saida: 1.5
+
+    float g := c;                       // cast: double g = ((double)c);
+    escrever(g);                        // saida: 3
+
+    int k := 7;
+    g := k;                             // cast: g = ((double)k);
+    escrever(g + 0.25);                 // saida: 7.25
+
+    escrever(metade(15));               // cast: metade(((double)15))
+                                        // saida: 7.5
+    escrever(triplo_real(4) + 0.5);     // saida: 12.5
+    escrever(DOIS + 0.5);               // saida: 2.5
+}

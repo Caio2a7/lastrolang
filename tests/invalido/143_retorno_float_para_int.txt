@@ -1,0 +1,6 @@
+func f() -> int {
+    return 2.5;
+}
+proc main() {
+}
+// erro: linha 2: erro semântico: retorno incompatível: esperado 'int', recebeu 'float'

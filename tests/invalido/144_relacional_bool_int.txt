@@ -1,0 +1,5 @@
+proc main() {
+    bool b := false;
+    bool r := b < 2;
+}
+// erro: linha 3: erro semântico: operador '<' incompatível com 'bool' e 'int'

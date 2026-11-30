@@ -1,0 +1,4 @@
+proc main() {
+    bool r := true && 1;
+}
+// erro: linha 2: erro semântico: operador '&&' incompatível com 'bool' e 'int'
