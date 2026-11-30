@@ -34,7 +34,7 @@ static char *codigo_c = "";   /* programa C inteiro, montado na regra programa *
 /* nome que está na tabela de tipos; o léxico decide entre ID e TYPE_ID */
 %token <str> TYPE_ID
 
-%type <atr> expr conj rel soma termo fator literal alvo chamada cond
+%type <atr> expr conj rel soma termo pot fator literal alvo chamada cond
 %type <arg> args arg
 %type <str> op_rel
 %type <str> globais global decl_const subprogs subprog corpo bloco bloco_laco fecha_bloco
@@ -44,7 +44,7 @@ static char *codigo_c = "";   /* programa C inteiro, montado na regra programa *
 %token SWITCH CASE DEFAULT BREAK CONTINUE RETURN REF TRUE FALSE
 
 %token ASSIGN EQ NEQ LT LE GT GE
-%token PLUS MINUS STAR SLASH
+%token PLUS MINUS STAR SLASH POW
 %token AND OR NOT ARROW
 
 %token LPAREN RPAREN LBRACKET RBRACKET LBRACE RBRACE
@@ -410,8 +410,14 @@ soma
     ;
 
 termo
-    : termo STAR fator   { $$ = atr_bin($1, "*", $3, OP_ARITMETICO); }
-    | termo SLASH fator  { $$ = atr_bin($1, "/", $3, OP_ARITMETICO); }
+    : termo STAR pot   { $$ = atr_bin($1, "*", $3, OP_ARITMETICO); }
+    | termo SLASH pot  { $$ = atr_bin($1, "/", $3, OP_ARITMETICO); }
+    | pot
+    ;
+
+/* potência: "pot" à direita do '**' faz 2 ** 3 ** 2 ser 2 ** (3 ** 2) (associa à direita) */
+pot
+    : fator POW pot  { $$ = atr_pot($1, $3); }
     | fator
     ;
 

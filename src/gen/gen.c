@@ -21,6 +21,20 @@ const char *gen_prologo =
     "static inline void escrever_float(double x) { printf(\"%g\\n\", x); }\n"
     "static inline void escrever_bool(int x) { puts(x ? \"true\" : \"false\"); }\n"
     "static inline void escrever_texto(const char *s) { puts(s); }\n"
+    "\n"
+    "/* Potência (**): multiplica a base e vezes; expoente negativo é 1 / b^-e. */\n"
+    "static inline int pot_int(int b, int e) {\n"
+    "    if (e < 0) return 1 / pot_int(b, -e);\n"
+    "    int r = 1;\n"
+    "    for (int i = 0; i < e; i++) r = r * b;\n"
+    "    return r;\n"
+    "}\n"
+    "static inline double pot_float(double b, int e) {\n"
+    "    if (e < 0) return 1 / pot_float(b, -e);\n"
+    "    double r = 1;\n"
+    "    for (int i = 0; i < e; i++) r = r * b;\n"
+    "    return r;\n"
+    "}\n"
     "\n";
 
 /* Número novo e único no programa: nomeia rótulos (_L3) e temporários (_t4).
