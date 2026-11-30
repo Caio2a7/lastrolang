@@ -125,6 +125,17 @@ Atr atr_un(const char *op_c, Atr a, Op op) {
     return atr(cod, res, a.linha);
 }
 
+Atr atr_pot(Atr base, Atr exp) {
+    Atr r = atr_bin(base, "**", exp, OP_ARITMETICO);  /* mesma checagem do '*': rejeita true ** 2 */
+    if (exp.tipo->kind == K_FLOAT) {
+        erro_semantico(exp.linha, "expoente de '**' tem de ser 'int'");
+        r.tipo = &type_erro;
+    }
+    const char *f = r.tipo->kind == K_FLOAT ? "pot_float" : "pot_int";
+    r.cod = cod_fmt("%s(%s, %s)", f, base.cod, exp.cod);
+    return r;
+}
+
 int tipo_atribuivel(const TypeDesc *destino, const TypeDesc *origem) {
     if (destino->kind == K_ERRO || origem->kind == K_ERRO) return 1;
     if (destino->kind == K_VOID || origem->kind == K_VOID) return 0;

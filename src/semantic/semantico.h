@@ -25,6 +25,9 @@ Atr atr_bin(Atr a, const char *op_c, Atr b, Op op);
 /* Operação unária: cod "(op a)"; os parênteses evitam "- -x" virar "--x" em C. */
 Atr atr_un(const char *op_c, Atr a, Op op);
 
+/* Potência base ** exp: base int ou float, expoente int; vira pot_int/pot_float no C. */
+Atr atr_pot(Atr base, Atr exp);
+
 /* Compatibilidade de operandos em expressões: mesmo tipo (exceto void) ou int <-> float.
  * Grava em *res o tipo resultante (type_float em int/float, type_erro se algum for erro). */
 int compativel(TypeDesc *a, TypeDesc *b, TypeDesc **res);

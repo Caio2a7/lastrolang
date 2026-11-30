@@ -53,6 +53,7 @@ ident    {letra}({letra}|{digito}|_)*
 ">"           { return GT; }
 "+"           { return PLUS; }
 "-"           { return MINUS; }
+"**"          { return POW; }
 "*"           { return STAR; }
 "/"           { return SLASH; }
 "&&"          { return AND; }

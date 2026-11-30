@@ -74,7 +74,7 @@ proc insere(ref ^No raiz, int chave) {
 
 - **Atribuição é `:=`** e só existe como comando, nunca dentro de expressão; `=` é a igualdade.
 - **Chaves obrigatórias** em `if`, `while` e `for`, o que elimina o *dangling else* por construção.
-- **Precedência por níveis da gramática**, sem `%left`/`%right`: os operadores binários associam à esquerda e os relacionais não se encadeiam.
+- **Precedência por níveis da gramática**, sem `%left`/`%right`: os operadores binários associam à esquerda (menos `**`, que associa à direita) e os relacionais não se encadeiam.
 
 | Precedência (menor → maior) | Operadores |
 |---|---|
@@ -83,7 +83,8 @@ proc insere(ref ^No raiz, int chave) {
 | 3 | `=` `!=` `<` `<=` `>` `>=` |
 | 4 | `+` `-` |
 | 5 | `*` `/` |
-| 6 | `-` unário, `!` |
+| 6 | `**` (expoente `int`) |
+| 7 | `-` unário, `!` |
 
 ## Como o compilador funciona
 

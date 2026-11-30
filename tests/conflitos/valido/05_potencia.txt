@@ -1,0 +1,12 @@
+// pot : fator POW pot. Com "pot" à direita, 2 ** 3 ** 2 vira 2 ** (3 ** 2): associa à direita.
+// '**' fica acima de '*' e '/', e o '-' unário fica acima de '**': -2 ** 2 é (-2) ** 2.
+proc main() {
+    escrever(2 ** 3 ** 2);     // saida: 512
+    escrever((2 ** 3) ** 2);   // saida: 64
+    escrever(2 * 3 ** 2);      // saida: 18
+    escrever(-2 ** 2);         // saida: 4
+    escrever(5 ** 0);          // saida: 1
+    escrever(2 ** -1);         // saida: 0
+    escrever(1.5 ** 2);        // saida: 2.25
+    escrever(2.0 ** -1);       // saida: 0.5
+}
