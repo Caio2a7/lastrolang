@@ -8,16 +8,22 @@
 /* Categoria do operador, usada para verificar e decidir o tipo do resultado. */
 typedef enum { OP_ARITMETICO, OP_RELACIONAL, OP_IGUALDADE, OP_LOGICO } Op;
 
-/* Atributo sintetizado de uma expressão: texto C, tipo, linha e se é constante. */
+/* Atributo sintetizado de uma expressão: texto C, tipo, linha, se é constante e valor inteiro
+ * conhecido em compilação (literais inteiros, constantes int e negação unária deles). */
 typedef struct {
     char *cod;
     TypeDesc *tipo;
     int linha;
     int eh_const;
+    int tem_val;
+    long val;
 } Atr;
 
-/* Monta um atributo a partir de seus três componentes (eh_const = 0). */
+/* Monta um atributo a partir de seus três componentes (eh_const = 0, tem_val = 0). */
 Atr atr(char *cod, TypeDesc *tipo, int linha);
+
+/* Monta um atributo int cujo valor já é conhecido em compilação (usado na checagem de faixas). */
+Atr atr_int(char *cod, long val, int linha);
 
 /* Operação binária: cod "(a op b)", verifica tipos por compativel/tipo_resultado, linha de a. */
 Atr atr_bin(Atr a, const char *op_c, Atr b, Op op);

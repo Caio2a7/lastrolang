@@ -13,7 +13,12 @@ static int eh_numerico(const TypeDesc *t) {
 }
 
 Atr atr(char *cod, TypeDesc *tipo, int linha) {
-    Atr a = { cod, tipo, linha, 0 };
+    Atr a = { cod, tipo, linha, 0, 0, 0 };
+    return a;
+}
+
+Atr atr_int(char *cod, long val, int linha) {
+    Atr a = { cod, &type_int, linha, 0, 1, val };
     return a;
 }
 
@@ -122,7 +127,12 @@ Atr atr_un(const char *op_c, Atr a, Op op) {
         erro_semantico(a.linha, "operador '%s' incompatível com '%s'", op_c, sa);
         free(sa);
     }
-    return atr(cod, res, a.linha);
+    Atr r = atr(cod, res, a.linha);
+    if (strcmp(op_c, "-") == 0 && a.tem_val && res->kind == K_INT) {
+        r.tem_val = 1;
+        r.val = -a.val;
+    }
+    return r;
 }
 
 Atr atr_pot(Atr base, Atr exp) {
@@ -161,21 +171,30 @@ void verifica_tipo(Atr e, TypeDesc *esperado, const char *ctx) {
 }
 
 Atr verifica_indexacao(Atr base, Atr idx, int linha) {
-    char *cod = cod_fmt("%s[%s]", base.cod, idx.cod);
     if (idx.tipo->kind != K_ERRO && idx.tipo->kind != K_INT) {
         char *si = type_str(idx.tipo);
         erro_semantico(idx.linha, "índice de '%s' tem de ser 'int', mas recebeu '%s'", base.cod, si);
         free(si);
     }
     TypeDesc *t = base.tipo;
-    if (t->kind == K_ERRO) return atr(cod, &type_erro, linha);
+    if (t->kind == K_ERRO) return atr(cod_fmt("%s[%s]", base.cod, idx.cod), &type_erro, linha);
     if (t->kind != K_ARRAY) {
         char *st = type_str(t);
         erro_semantico(linha, "'%s' não é array (tipo '%s')", base.cod, st);
         free(st);
-        return atr(cod, &type_erro, linha);
+        return atr(cod_fmt("%s[%s]", base.cod, idx.cod), &type_erro, linha);
     }
-    Atr res = atr(cod, t->elem, linha);
+    char *cod_idx = idx.cod;
+    if (t->size > 0 && idx.tipo->kind == K_INT) {
+        if (idx.tem_val) {
+            if (idx.val < 0 || idx.val >= t->size) {
+                erro_semantico(idx.linha, "índice %ld fora da faixa [0, %d]", idx.val, t->size - 1);
+            }
+        } else {
+            cod_idx = cod_fmt("_indice(%s, %d, %d)", idx.cod, t->size, idx.linha);
+        }
+    }
+    Atr res = atr(cod_fmt("%s[%s]", base.cod, cod_idx), t->elem, linha);
     res.eh_const = base.eh_const;
     return res;
 }

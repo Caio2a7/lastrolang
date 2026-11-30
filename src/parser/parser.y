@@ -312,6 +312,10 @@ alvo
             int ptr = s && s->category == C_PARAM && s->is_ref && s->type->kind != K_ARRAY;
             $$ = atr(ptr ? cod_fmt("(*%s)", $1) : $1, s ? s->type : &type_erro, yylineno);
             $$.eh_const = s && s->category == C_CONST;
+            if (s && s->category == C_CONST && s->type == &type_int) {
+                $$.tem_val = 1;
+                $$.val = s->value;
+            }
         }
     | alvo LBRACKET expr RBRACKET { $$ = verifica_indexacao($1, $3, yylineno); }
     | alvo DOT name               { $$ = verifica_campo($1, $3, yylineno); }
@@ -436,7 +440,7 @@ fator
     ;
 
 literal
-    : LITERAL_INT    { $$ = atr($1, &type_int, yylineno); }
+    : LITERAL_INT    { $$ = atr_int($1, strtol($1, NULL, 10), yylineno); }
     | LITERAL_FLOAT  { $$ = atr($1, &type_float, yylineno); }
     | TRUE         { $$ = atr(cod_fmt("1"), &type_bool, yylineno); }  /* bool vira int no C */
     | FALSE        { $$ = atr(cod_fmt("0"), &type_bool, yylineno); }
