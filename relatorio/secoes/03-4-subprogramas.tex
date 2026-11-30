@@ -1,7 +1,110 @@
 % Issue #33 (Documentar os subprogramas).
-% - proc x func; cabeçalho registrado antes do corpo (recursão)
-% - Parâmetros por valor e ref (ponteiro; array por valor com memcpy; coerção int -> float)
-% - Retorno, verificação das chamadas e embutidos ler/escrever (uma função C por tipo)
 
 \subsection{Subprogramas}
 \label{sec:subprogramas}
+
+\subsubsection{Procedimentos e funções}
+
+Um procedimento (\cod{proc}) executa comandos e não devolve valor; uma função
+(\cod{func}) declara o tipo de retorno depois de \cod{->} e devolve um valor com
+\cod{return}. Separar os dois na sintaxe deixa explícito, já no cabeçalho, se o
+subprograma pode ser usado numa expressão. No C, \cod{proc} vira uma função
+\cod{void} e \cod{func} uma função do tipo C correspondente. A exceção é
+\cod{proc main()}, que vira \cod{int main(void)} com \cod{return 0} no fim e em
+cada \cod{return} do corpo, para o programa gerado devolver código de saída 0.
+
+\subsubsection{Cabeçalho antes do corpo}
+
+Quando o parser lê o nome do subprograma (produção \cod{nome\_sub}), antes dos
+parâmetros, a ação chama \cod{declare\_sub}, que confere se o nome está livre e
+insere o subprograma na tabela, e abre o escopo dele com \cod{scope\_push}. Os
+parâmetros são declarados nesse escopo e encadeados na assinatura por
+\cod{append\_param}; numa função, a ação no meio da regra grava o tipo de
+retorno logo depois de \cod{-> tipo}, antes de o corpo começar. Com isso, uma
+chamada recursiva dentro do corpo encontra o subprograma completo na tabela, com
+parâmetros e retorno, e é verificada como qualquer outra. O subprograma em
+análise fica em \cod{current\_sub}, e o escopo guarda um ponteiro para ele, que
+o \cod{return} usa para saber o que conferir. Ao fim do corpo, o escopo é
+fechado e \cod{gen\_sub} monta a função C.
+
+\subsubsection{Passagem de parâmetros}
+
+O parâmetro por valor recebe uma cópia do argumento, e alterá-lo no corpo não
+muda nada em quem chamou. O parâmetro \cod{ref} é um apelido para a variável de
+quem chamou. A marca \cod{ref} é obrigatória nos dois lados, na declaração e na
+chamada (\cod{mdc(n, m, ref r)}), para que quem lê a chamada saiba quais
+argumentos podem ser alterados, o que atende à legibilidade e à confiabilidade
+exigidas por um sistema financeiro. O argumento \cod{ref} tem de ser um
+\cod{<alvo>} (variável, elemento de array ou campo), nunca uma expressão ou
+constante, e tem de ter exatamente o tipo do parâmetro.
+
+Na tradução, um escalar ou registro \cod{ref} vira um ponteiro: o parâmetro
+\cod{ref int r} vira \cod{int *r}, todo uso de \cod{r} no corpo vira
+\cod{(*r)}, e o argumento \cod{ref x} vira \cod{\&x}. Um array em C já é
+passado como ponteiro, então o array \cod{ref} é traduzido sem mudança. O array
+por valor precisa do caminho inverso: o parâmetro C recebe o nome
+\cod{\_p\_v}, e a primeira coisa do corpo é declarar a cópia local \cod{v} e
+preenchê-la com \cod{memcpy}, de forma que alterações em \cod{v} não cheguem a
+quem chamou. Registros por valor já são copiados pelo próprio C. Num argumento
+por valor, um \cod{int} passado a um parâmetro \cod{float} recebe a coerção
+\cod{((double)x)}; o contrário é erro. O subprograma \cod{soma} da
+Seção~\ref{sec:tabelas}, com um array por valor e um \cod{int} por referência,
+vira:
+
+\begin{lstlisting}[style=c]
+int soma(int _p_v[3], int *total) {
+    int v[3];
+    memcpy(v, _p_v, sizeof v);
+    int s = 0;
+    {
+        int i = 0;
+        _L1: ;
+        if (i > (MAX - 1)) goto _L2;
+        s = (s + v[i]);
+        i = i + 1;
+        goto _L1;
+        _L2: ;
+    }
+    (*total) = s;
+    return s;
+}
+\end{lstlisting}
+
+\noindent e a chamada \cod{soma(v, ref t)} vira \cod{soma(v, \&t)}. O teste
+\cod{make test-parametros} executa programas que imprimem o valor antes e depois
+de cada chamada, com e sem \cod{ref}, e compara a saída com a esperada.
+
+\subsubsection{Retorno}
+
+\cod{verifica\_retorno} confere cada \cod{return} com o dono do escopo: num
+procedimento, o \cod{return} não pode ter valor; numa função, tem de ter, e o
+valor tem de ser atribuível ao tipo de retorno, com a coerção de \cod{int} para
+\cod{float} quando cabe. A função marca \cod{has\_return} ao encontrar um
+\cod{return}, e ao fim do corpo uma função sem nenhum é reportada. Uma função
+não pode devolver array (o C não permite); o array volta por um parâmetro
+\cod{ref}. Registros e ponteiros podem ser devolvidos.
+
+\subsubsection{Verificação das chamadas}
+
+A chamada consulta só a tabela de subprogramas, de modo que \cod{x()} com
+\cod{x} variável é erro, e uma variável com o nome de um subprograma não pode ser
+declarada. \cod{verifica\_chamada} confere, nesta ordem, se o subprograma existe,
+se a quantidade de argumentos é igual à de parâmetros e, para cada posição, se a
+marca \cod{ref} coincide e se o tipo é compatível (idêntico no \cod{ref},
+atribuível por valor). O tipo da chamada é o tipo de retorno; usada como
+expressão, a chamada de um procedimento (tipo \cod{void}) é rejeitada por
+\cod{verifica\_chamada\_expr}. As mensagens indicam a posição do argumento, como
+\cod{argumento 1 de 'p' exige 'ref'}.
+
+\subsubsection{Embutidos ler e escrever}
+
+\cod{ler} e \cod{escrever} estão na tabela de subprogramas marcados como
+embutidos e têm verificação própria: exatamente um argumento, de tipo escalar
+(\cod{int}, \cod{float} ou \cod{bool}); \cod{ler} exige \cod{ref}, e
+\cod{escrever} não aceita \cod{ref}, mas aceita também um literal de texto. Como
+o C não tem sobrecarga, cada embutido vira uma função C por tipo do argumento,
+definida no prólogo do programa gerado: \cod{ler\_int}, \cod{ler\_float},
+\cod{escrever\_int}, \cod{escrever\_float}, \cod{escrever\_bool} (que imprime
+\cod{true} ou \cod{false}) e \cod{escrever\_texto}. O \cod{bool} é lido como
+inteiro. Se a entrada não tiver um número válido, \cod{ler} encerra o programa
+com código 1, em vez de seguir com um valor indefinido.
