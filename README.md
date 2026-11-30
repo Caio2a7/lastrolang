@@ -130,20 +130,20 @@ programa.lastro → analisador léxico → analisador sintático → análise se
 
 ### C simplificado
 
-O C gerado não usa `while`, `for` nem `else`: todo controle de fluxo vira `if (!cond) goto _Ln;` e rótulos `_Ln: ;`. `break` e `continue` são `goto` para os rótulos do laço mais interno. Os demais pontos da tradução:
+O C gerado não usa `while`, `for` nem `else`: todo controle de fluxo vira `if (!cond) goto _Ln;` e rótulos `_Ln: ;`. `break` e `continue` são `goto` para os rótulos do laço mais interno. Rótulos `_Ln` e temporários `_tN` são numerados a partir de 1 em cada função, na ordem em que aparecem. Os demais pontos da tradução:
 
 | Lastro | C gerado |
 |---|---|
 | `const int MAX := 1000;` | `static const int MAX = 1000;` (não `#define`, para uma variável local poder esconder o nome) |
-| nome repetido num escopo de dentro (shadowing) | o mesmo nome no bloco C correspondente; o inicializador passa antes por um temporário `_tN` |
+| nome repetido num escopo de dentro (shadowing) | o mesmo nome no bloco C correspondente; o inicializador só passa antes por um temporário `_tN` quando usa o próprio nome (`int x := x + 1`) |
 | `bool`, `true`, `false` | `int`, `1`, `0` |
 | `float` | `double`; a coerção de `int` aparece como `((double)x)` |
 | `:=` / `=` | `=` / `==`, com parênteses em toda operação |
 | `proc main()` | `int main(void)`, terminando em `return 0;` |
 | `ref int x` | `int *x`, usado como `(*x)` e passado como `&x` |
 | `int[N] v` sem `ref` | cópia local com `memcpy`, então o chamador não muda |
-| `[e; n]` | `e` calculado uma vez e laço de preenchimento com `goto` |
-| `for (int i := a to b)` | bloco com `i <= b`, `b` calculado uma vez |
+| `[e; n]` | laço de preenchimento com `goto`; `e` vai direto no laço, ou para um temporário `_tN` calculado uma vez quando chama função ou usa o nome do array |
+| `for (int i := a to b)` | bloco com `int i = a;` e `if (i > b) goto`; `b` vai para um temporário `_tN` só quando pode mudar no corpo (chamada, ponteiro, `ref`, índice ou variável que o corpo usa), e o rótulo do `continue` só aparece quando o corpo tem `continue` |
 | `ler(ref x)`, `escrever(e)` | funções embutidas no topo do C, uma por tipo (`ler_int`, `escrever_float`...), sobre `scanf`/`printf` |
 | `escrever(b)` com `bool` / `escrever("texto")` | imprime `true`/`false` / o texto; texto só existe como argumento de `escrever` |
 

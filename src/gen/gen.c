@@ -1,3 +1,4 @@
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -8,10 +9,9 @@ const char *gen_prologo =
     "#include <stdlib.h>\n"
     "#include <string.h>\n"
     "\n"
-    "/* Lastro aceita variável não lida e o for gera rótulo de continue mesmo sem continue. */\n"
+    "/* Lastro aceita variável não lida. */\n"
     "#pragma GCC diagnostic ignored \"-Wunused-variable\"\n"
     "#pragma GCC diagnostic ignored \"-Wunused-but-set-variable\"\n"
-    "#pragma GCC diagnostic ignored \"-Wunused-label\"\n"
     "#pragma GCC diagnostic ignored \"-Wunused-const-variable\"\n"
     "\n"
     "/* Embutidos: um por tipo, porque C não tem sobrecarga. float é double no C. */\n"
@@ -37,25 +37,33 @@ const char *gen_prologo =
     "}\n"
     "\n";
 
-/* Número novo e único no programa: nomeia rótulos (_L3) e temporários (_t4).
- * Nomes Lastro começam por letra, então não colidem com esses. */
+/* Número novo e único no programa: nomeia rótulos (_L3) e temporários (_t4). renumera() os
+ * troca depois pela ordem em que aparecem em cada função. Nomes Lastro começam por letra,
+ * então não colidem com esses. */
+static int n_novo = 0;
+
 static int novo(void) {
-    static int n = 0;
-    return ++n;
+    return ++n_novo;
 }
 
 #define MAX_LACOS 256
 static Laco lacos[MAX_LACOS];
 static int n_lacos = 0;
 
-void laco_abre(void) {
+void laco_abre(int eh_for) {
     if (n_lacos == MAX_LACOS) {
         fprintf(stderr, "mais de %d laços aninhados\n", MAX_LACOS);
         exit(1);
     }
-    lacos[n_lacos].cont = novo();
-    lacos[n_lacos].brk = novo();
-    n_lacos++;
+    Laco *l = &lacos[n_lacos++];
+    l->teste = novo();
+    l->brk = novo();
+    l->cont = eh_for ? 0 : l->teste;  /* no for, o continue vai ao incremento: rótulo só se usado */
+}
+
+int laco_cont(Laco *l) {
+    if (!l->cont) l->cont = novo();
+    return l->cont;
 }
 
 Laco *laco_topo(void) {
@@ -110,16 +118,112 @@ char *gen_bloco(const char *cmds) {
     return cod_fmt("{\n%s}\n", indenta(cmds));
 }
 
+/* Próximo identificador C a partir de *p: devolve onde começa, põe o tamanho em *n e avança
+ * *p para depois dele; NULL quando acabou. */
+static const char *prox_id(const char **p, size_t *n) {
+    const char *s = *p;
+    while (*s && !isalpha((unsigned char)*s) && *s != '_') s++;
+    if (!*s) return NULL;
+    const char *q = s;
+    while (isalnum((unsigned char)*q) || *q == '_') q++;
+    *p = q;
+    *n = q - s;
+    return s;
+}
+
+/* Os n caracteres de nome aparecem em cod como identificador inteiro. Um acerto por acaso
+ * (dentro de um texto, por exemplo) só custa um temporário a mais. */
+static int usa_nome_n(const char *cod, const char *nome, size_t n) {
+    size_t m;
+    for (const char *id; (id = prox_id(&cod, &m));) {
+        if (m == n && strncmp(id, nome, n) == 0) return 1;
+    }
+    return 0;
+}
+
+static int usa_nome(const char *cod, const char *nome) {
+    return usa_nome_n(cod, nome, strlen(nome));
+}
+
+/* cod chama alguma função: f(...). */
+static int chama(const char *cod) {
+    size_t n;
+    while (prox_id(&cod, &n)) {
+        if (*cod == '(') return 1;
+    }
+    return 0;
+}
+
+/* O limite do for não muda durante o laço, então pode ficar direto no teste. Uma variável
+ * local só muda no corpo pelo próprio nome (atribuição ou ref): basta ele não aparecer lá.
+ * Ficam de fora chamada (efeito colateral), ponteiro e parâmetro ref, que viram (*x), e
+ * índice, porque um array ref pode mudar por outro nome. */
+static int limite_fixo(Atr fim, const char *corpo) {
+    if (fim.eh_const) return 1;
+    if (strstr(fim.cod, "(*") || strchr(fim.cod, '[')) return 0;
+    const char *p = fim.cod;
+    size_t n;
+    for (const char *id; (id = prox_id(&p, &n));) {
+        if (*p == '(' || usa_nome_n(corpo, id, n)) return 0;
+    }
+    return 1;
+}
+
+/* Número do rótulo na última linha de cod ("_L7: ;"), ou 0. */
+static int rotulo_final(const char *cod) {
+    size_t n = strlen(cod);
+    if (n < 2) return 0;
+    const char *p = cod + n - 2;
+    while (p > cod && p[-1] != '\n') p--;
+    int k, fim = 0;
+    return sscanf(p, "_L%d: ;\n%n", &k, &fim) == 1 && p[fim] == '\0' ? k : 0;
+}
+
+/* Renumera os _Ln e _tn de uma função na ordem em que aparecem, a partir de 1. Os números de
+ * novo() saem fora de ordem porque o parser monta o if de dentro antes do de fora. Rótulo em
+ * C só vale dentro da função, então recomeçar em cada uma não colide. */
+static char *renumera(const char *s) {
+    int *num = calloc(n_novo + 1, sizeof *num), n_rot = 0, n_tmp = 0;
+    char *out;
+    size_t tam;
+    FILE *f = open_memstream(&out, &tam);
+    if (!num || !f) {
+        perror("renumera");
+        exit(1);
+    }
+    for (const char *q; *s; s = q) {
+        q = s + 1;
+        if (*s == '"') {  /* texto de escrever: copiado sem olhar dentro */
+            while (*q && *q != '"') q += *q == '\\' && q[1] ? 2 : 1;
+            q += *q == '"';
+        } else if (isalpha((unsigned char)*s) || *s == '_') {
+            while (isalnum((unsigned char)*q) || *q == '_') q++;
+            size_t n = q - s;
+            if (n > 2 && s[0] == '_' && (s[1] == 'L' || s[1] == 't') &&
+                strspn(s + 2, "0123456789") == n - 2 && atoi(s + 2) <= n_novo) {
+                int k = atoi(s + 2);
+                if (!num[k]) num[k] = s[1] == 'L' ? ++n_rot : ++n_tmp;
+                fprintf(f, "_%c%d", s[1], num[k]);
+                continue;
+            }
+        }
+        fwrite(s, 1, q - s, f);
+    }
+    fclose(f);
+    free(num);
+    return out;
+}
+
 static char *nega(Atr c) {
     return cod_fmt("!(%s)", c.cod);
 }
 
-char *gen_decl(const TypeDesc *t, const char *nome, Atr e, int sombra) {
-    if (sombra) {
+char *gen_decl(const TypeDesc *t, const char *nome, Atr e) {
+    if (usa_nome(e.cod, nome)) {
         /* "int x := x + 1" num escopo de dentro: em Lastro o x da direita é o de fora, mas em C
          * o x novo já vale no próprio inicializador. O valor passa antes por um temporário. */
         char *tmp = cod_fmt("_t%d", novo());
-        return cod_fmt("%s%s", gen_decl(t, tmp, e, 0), gen_decl(t, nome, atr(tmp, e.tipo, e.linha), 0));
+        return cod_fmt("%s%s", gen_decl(t, tmp, e), gen_decl(t, nome, atr(tmp, e.tipo, e.linha)));
     }
     if (t->kind == K_ARRAY) {  /* C não atribui array */
         return cod_fmt("%s;\nmemcpy(%s, %s, sizeof %s);\n", c_decl(t, nome), nome, e.cod, nome);
@@ -152,13 +256,17 @@ static char *preenche(const TypeDesc *t, const char *alvo, Atr valor, int k) {
 char *gen_decl_preenche(const TypeDesc *t, const char *nome, Atr e, int k) {
     const TypeDesc *elem = t;
     for (int d = 0; d < k; d++) elem = elem->elem;
-    char *valor = cod_fmt("_t%d", novo());
-    /* o valor é calculado uma vez, antes do laço e antes de declarar o array:
-     * em "int[3] v := [v[0]; 3]" num escopo de dentro, o v[0] é o v de fora */
-    return cod_fmt("%s%s;\n%s",
-                   gen_decl(elem, valor, coage(e, elem), 0),
-                   c_decl(t, nome),
-                   preenche(t, nome, atr(valor, (TypeDesc *)elem, e.linha), k));
+    Atr valor = coage(e, elem);
+    char *antes = "";
+    /* O valor vai direto no laço, salvo quando chama função ("novo No" daria um No por
+     * elemento) ou usa o nome do array: em "int[3] v := [v[0]; 3]" num escopo de dentro, o
+     * v[0] é o v de fora. Aí ele é calculado uma vez, antes de declarar o array. */
+    if (chama(valor.cod) || usa_nome(valor.cod, nome)) {
+        char *tmp = cod_fmt("_t%d", novo());
+        antes = gen_decl(elem, tmp, valor);
+        valor = atr(tmp, (TypeDesc *)elem, e.linha);
+    }
+    return cod_fmt("%s%s;\n%s", antes, c_decl(t, nome), preenche(t, nome, valor, k));
 }
 
 char *gen_decl_registro(TypeDesc *t, const char *nome, const Arg *valores, int linha) {
@@ -167,8 +275,11 @@ char *gen_decl_registro(TypeDesc *t, const char *nome, const Arg *valores, int l
         return "";
     }
 
-    /* O temporário permite copiar campos array e mantém a nova variável fora do inicializador. */
-    char *tmp = cod_fmt("_t%d", novo());
+    /* Os campos são preenchidos direto na variável nova. Se um valor usa o próprio nome (o de
+     * fora, em Lastro), eles vão antes para um temporário, como em gen_decl. */
+    int sombra = 0;
+    for (const Arg *v = valores; v; v = v->next) sombra |= usa_nome(v->cod, nome);
+    char *tmp = sombra ? cod_fmt("_t%d", novo()) : cod_fmt("%s", nome);
     char *decl = c_decl(t, tmp);
     char *cod = cod_fmt("%s;\n", decl);
     free(decl);
@@ -194,9 +305,9 @@ char *gen_decl_registro(TypeDesc *t, const char *nome, const Arg *valores, int l
     if (campo || valores) {
         erro_semantico(linha, "quantidade de valores incompatível na inicialização de '%s'", nome);
     } else {
-        decl = gen_decl(t, nome, atr(tmp, t, linha), 0);
+        decl = sombra ? gen_decl(t, nome, atr(tmp, t, linha)) : "";
         res = cod_fmt("%s%s", cod, decl);
-        free(decl);
+        if (sombra) free(decl);
     }
     free(cod);
     free(tmp);
@@ -215,40 +326,57 @@ char *gen_if(Atr c, const char *entao, const char *senao) {
     if (!senao) {
         return cod_fmt("if (%s) goto _L%d;\n%s_L%d: ;\n", nega(c), fora, entao, fora);
     }
-    int fim = novo();
-    return cod_fmt("if (%s) goto _L%d;\n%sgoto _L%d;\n_L%d: ;\n%s_L%d: ;\n",
-                   nega(c), fora, entao, fim, fora, senao, fim);
+    /* else if: o if de dentro já termina num rótulo, que serve de fim para este também */
+    int fim = rotulo_final(senao);
+    char *rot_fim = "";
+    if (!fim) {
+        fim = novo();
+        rot_fim = cod_fmt("_L%d: ;\n", fim);
+    }
+    return cod_fmt("if (%s) goto _L%d;\n%sgoto _L%d;\n_L%d: ;\n%s%s",
+                   nega(c), fora, entao, fim, fora, senao, rot_fim);
 }
 
 char *gen_while(Laco l, Atr c, const char *corpo) {
     return cod_fmt("_L%d: ;\nif (%s) goto _L%d;\n%sgoto _L%d;\n_L%d: ;\n",
-                   l.cont, nega(c), l.brk, corpo, l.cont, l.brk);
+                   l.teste, nega(c), l.brk, corpo, l.teste, l.brk);
 }
 
 char *gen_for(Laco l, const char *var, Atr ini, Atr fim, const char *corpo) {
-    int ini_t = novo(), lim = novo(), teste = novo();
-    /* bloco próprio: dois for seguidos podem declarar o mesmo contador.
-     * Início e limite vão para temporários antes de declarar o contador: em
-     * "for (int i := i to n)" num escopo de dentro, o i da direita é o de fora. */
-    return gen_bloco(cod_fmt("int _t%d = %s;\n"
-                             "int _t%d = %s;\n"
-                             "int %s = _t%d;\n"
+    char *decl, *lim = fim.cod;
+    if (usa_nome(fim.cod, var)) {
+        /* "for (int i := 1 to i)" num escopo de dentro: o i do limite é o de fora, então o
+         * limite vai para um temporário antes de declarar o contador. O início também vai, para
+         * ser calculado antes do limite, se usa o nome do contador ou se a ordem importa: uma
+         * chamada com ref pode mudar o que a outra expressão lê. */
+        char *ini_c = ini.cod, *ini_t = "";
+        if (usa_nome(ini.cod, var) || chama(ini.cod) || chama(fim.cod)) {
+            ini_c = cod_fmt("_t%d", novo());
+            ini_t = cod_fmt("int %s = %s;\n", ini_c, ini.cod);
+        }
+        lim = cod_fmt("_t%d", novo());
+        decl = cod_fmt("%sint %s = %s;\nint %s = %s;\n", ini_t, lim, fim.cod, var, ini_c);
+    } else {
+        decl = gen_decl(&type_int, var, ini);  /* temporário só se o início usa o nome do contador */
+        if (!limite_fixo(fim, corpo)) {
+            lim = cod_fmt("_t%d", novo());
+            decl = cod_fmt("%sint %s = %s;\n", decl, lim, fim.cod);
+        }
+    }
+    /* bloco próprio: dois for seguidos podem declarar o mesmo contador */
+    return gen_bloco(cod_fmt("%s"
                              "_L%d: ;\n"
-                             "if (%s > _t%d) goto _L%d;\n"
-                             "%s"
-                             "_L%d: ;\n"
+                             "if (%s > %s) goto _L%d;\n"
+                             "%s%s"
                              "%s = %s + 1;\n"
                              "goto _L%d;\n"
                              "_L%d: ;\n",
-                             ini_t, ini.cod,
-                             lim, fim.cod,
-                             var, ini_t,
-                             teste,
+                             decl,
+                             l.teste,
                              var, lim, l.brk,
-                             corpo,
-                             l.cont,
+                             corpo, l.cont ? cod_fmt("_L%d: ;\n", l.cont) : "",
                              var, var,
-                             teste,
+                             l.teste,
                              l.brk));
 }
 
@@ -274,8 +402,8 @@ char *gen_sub(const Subprog *sub, const char *corpo) {
     }
 
     char *fim = eh_main && !sub->is_func ? "return 0;\n" : "";
-    return cod_fmt("%s %s(%s) {\n%s}\n\n", ret, sub->name, *params ? params : "void",
-                   indenta(cod_fmt("%s%s%s", copias, corpo, fim)));
+    return renumera(cod_fmt("%s %s(%s) {\n%s}\n\n", ret, sub->name, *params ? params : "void",
+                            indenta(cod_fmt("%s%s%s", copias, corpo, fim))));
 }
 
 #define PREFIXO_CAMPO "_campo_"
