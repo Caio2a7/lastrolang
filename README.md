@@ -41,6 +41,10 @@ make parser                           # bison: parser.y -> build/y.tab.c e build
 make lexer                            # flex: lexer.l -> build/lex.yy.c (depois do parser, usa o y.tab.h)
 make compilador                       # gcc: liga parser, léxico, semântico e geração em build/compilador
 
+yacc -d -v -t -o build/y.yab.c src/parser/parser.y
+lex -o build/lex.yy.c src/lexer/lexer.l
+gcc -Wall -Wextra -Isrc -Ibuild build/y.tab.c build/lex.yy.c src/semantic/*.c src/gen/*.c -o build/compilador
+
 ./build/compilador < programa.txt > programa.c   # traduz para C simplificado
 gcc -Wall -Werror -o programa programa.c && ./programa  # compila o C gerado e executa
 ./build/compilador -t < programa.txt  # traduz exibindo o trace da derivação (shift/reduce) em stderr
