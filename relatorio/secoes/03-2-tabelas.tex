@@ -1,9 +1,161 @@
 % Issue #31 (Documentar a tabela de símbolos e os escopos).
-% - As três tabelas (símbolos escopo#nome, subprogramas, tipos), a tabela hash e o TypeDesc
-% - table_insert/lookup, sub_insert/lookup, type_insert/lookup, scope_push/pop/level,
-%   find_name e nome_livre
-% - Shadowing: nome_livre olha só o topo; find_name acha o mais interno
-% - Exemplo do estado das tabelas e da pilha (saída da opção -s)
 
 \subsection{Tabela de símbolos e escopos}
 \label{sec:tabelas}
+
+O compilador mantém três tabelas, uma para cada espécie de nome: símbolos
+(variáveis, constantes e parâmetros), subprogramas e tipos. As três usam a mesma
+tabela hash genérica e ficam em \cod{src/semantic}, uma por arquivo
+(\cod{symtab.c}, \cod{subprog.c} e \cod{types.c}). Junto da tabela de símbolos
+fica a pilha de escopos, que diz quais símbolos estão visíveis em cada ponto do
+programa.
+
+\subsubsection{Tabela hash genérica}
+
+\cod{hashmap.c} implementa uma tabela com chave string e valor \cod{void *},
+com 1024 baldes (\emph{buckets}) e colisões tratadas por lista encadeada. A
+função de espalhamento é a djb2 sobre a chave inteira. Cada entrada
+(\cod{Entry}) guarda dois ponteiros: \cod{next}, para a próxima entrada do mesmo
+balde, e \cod{after}, para a próxima na ordem de inserção. O segundo serve só
+para a impressão das tabelas sair na ordem em que os nomes aparecem no programa.
+A interface tem três funções: \cod{hm\_get} procura uma chave, \cod{hm\_put}
+insere uma chave nova (e devolve 0 se ela já existir, sem alterar nada) e
+\cod{hm\_copy} copia uma estrutura para memória nova. Busca e inserção custam
+$O(1)$ em média, o que importa porque toda ocorrência de identificador no
+programa gera ao menos uma consulta.
+
+\subsubsection{Descritor de tipo}
+
+Todo tipo é representado por um \cod{TypeDesc}, com a espécie (\cod{kind}), o
+nome, o tipo do elemento (array e ponteiro), o tamanho (array) e a lista de
+campos (registro). Os primitivos \cod{int}, \cod{float} e \cod{bool} têm uma
+única instância global cada, então comparar dois deles é comparar ponteiros.
+Arrays e ponteiros são anônimos, criados por \cod{type\_array}, \cod{type\_add\_dim}
+e \cod{type\_ptr}, e não entram na tabela. Uma matriz \cod{int[2][3]} é um array
+de 2 elementos do tipo \cod{int[3]}. Há ainda tipos internos que nunca aparecem
+numa declaração: \cod{void} (retorno de \cod{proc}), \cod{texto} (literal de
+\cod{escrever}), \cod{nulo} e \cod{erro}. O tipo \cod{erro} é atribuído a toda
+expressão que já gerou uma mensagem e é aceito em silêncio pelas verificações
+seguintes, para que um único engano não produza uma cascata de erros.
+\cod{type\_equal} compara dois tipos (identidade para primitivos e registros,
+estrutura para arrays e ponteiros) e \cod{type\_str} produz o texto usado nas
+mensagens, como \cod{int[2][3]} ou \cod{\^{}No}.
+
+\subsubsection{As três tabelas}
+
+A tabela de tipos tem como chave o nome do tipo. \cod{type\_init} registra os
+três primitivos, \cod{type\_insert} registra um registro e \cod{type\_lookup}
+procura um nome. O léxico consulta essa tabela para decidir entre \cod{ID} e
+\cod{TYPE\_ID}. O registro entra na tabela antes dos campos
+(\cod{declare\_type\_abre}), para que um campo possa ser \cod{\^{}No} dentro do
+próprio \cod{No}, e recebe os campos depois que eles são conferidos
+(\cod{declare\_type\_fecha}).
+
+A tabela de subprogramas tem como chave o nome, já que todo subprograma é
+global. Cada \cod{Subprog} guarda se é \cod{proc} ou \cod{func}, o tipo de
+retorno, a lista de parâmetros na ordem da assinatura, a quantidade de
+parâmetros, se é embutido e se o corpo tem algum \cod{return}. \cod{sub\_insert}
+e \cod{sub\_lookup} fazem a inserção e a busca. Antes de analisar o programa,
+a função \cod{main} do compilador registra \cod{ler} e \cod{escrever} como embutidos.
+
+A tabela de símbolos tem como chave \cod{escopo\#nome}, como em
+\cod{main\#t} ou \cod{soma\#block0\#i}. Cada \cod{Symbol} guarda a categoria
+(\cod{var}, \cod{const} ou \cod{param}), o tipo, se é \cod{ref}, a linha da
+declaração, o valor (só nas constantes, usado como tamanho de array) e o
+próximo parâmetro da assinatura. \cod{table\_insert(escopo, nome, dados)}
+insere e devolve \cod{NULL} se a chave já existir; \cod{table\_lookup(escopo,
+nome)} procura num escopo específico. Os símbolos nunca são removidos: ao fechar
+um escopo, ele só sai da pilha, e as chaves das variáveis dele deixam de ser
+alcançáveis. Isso mantém a tabela completa para a impressão com a opção
+\cod{-s}.
+
+\subsubsection{Pilha de escopos}
+
+A pilha guarda, para cada escopo aberto, o nome, o subprograma dono e se ele
+está dentro de um laço. \cod{scope\_push(nome, dono, laço)} abre o escopo de um
+subprograma, com o nome dele; \cod{scope\_push\_block(laço)} abre o escopo de um
+bloco com um nome único formado pelo escopo de cima e um contador global
+(\cod{main\#block1}), herdando o dono e a marca de laço; \cod{scope\_pop} fecha o
+escopo do topo; e \cod{scope\_level(k)} devolve o escopo do nível $k$ (1 é o
+global e \cod{scope\_depth()} é o topo). O nome único faz que dois blocos
+irmãos com uma variável \cod{i} gerem chaves diferentes. O dono é o que permite
+ao \cod{return} saber de qual subprograma ele é, e a marca de laço é herdada
+para que um \cod{if} dentro de um \cod{while} continue sendo "dentro de laço".
+
+Duas funções em \cod{semantico.c} fazem a ponte entre as tabelas e a gramática.
+\cod{find\_name(nome)} percorre a pilha do topo até o global e devolve o
+primeiro símbolo encontrado, ou seja, a declaração mais interna visível; é ela
+que \cod{use\_var} chama em todo uso de variável. \cod{nome\_livre(nome)} é
+chamada antes de toda declaração e olha só o escopo do topo, além das tabelas de
+subprogramas e de tipos. É essa diferença que implementa o sombreamento: um nome
+já declarado num escopo de fora não impede a declaração, mas um nome repetido no
+mesmo escopo, ou igual a um subprograma ou tipo, é erro.
+
+\subsubsection{Exemplo}
+
+Para o programa abaixo, a opção \cod{-s} imprime as três tabelas em vez do C.
+
+\begin{lstlisting}[style=lastro]
+const int MAX := 3;
+type Ponto { int x; int y; };
+
+func soma(int[MAX] v, ref int total) -> int {
+    int s := 0;
+    for (int i := 0 to MAX - 1) {
+        s := s + v[i];
+    }
+    total := s;
+    return s;
+}
+
+proc main() {
+    int[MAX] v := [2; MAX];
+    int t := 0;
+    if (soma(v, ref t) > 0) {
+        int t := 1;
+        escrever(t);
+    }
+    float f := t;
+    Ponto p := {1, 2};
+    escrever(f);
+}
+\end{lstlisting}
+
+\begin{lstlisting}[style=saida,basicstyle=\ttfamily\scriptsize]
+Tabela de Tipos:
+Nome           Classe     Campos
+int            primitivo
+float          primitivo
+bool           primitivo
+Ponto          registro   int x; int y;
+
+Tabela de Subprogramas:
+Nome           Categ  Retorno    Linha  Parâmetros
+ler            embut  void           0  ()
+escrever       embut  void           0  ()
+soma           func   int            4  (int[3] v, ref int total)
+main           proc   void          13  ()
+
+Tabela de Símbolos:
+Chave                    Categ  Tipo       Ref Linha
+global#MAX               const  int          0     1
+soma#v                   param  int[3]       0     4
+soma#total               param  int          1     4
+soma#s                   var    int          0     5
+soma#block0#i            var    int          0     6
+main#v                   var    int[3]       0    14
+main#t                   var    int          0    15
+main#block1#t            var    int          0    17
+main#f                   var    float        0    20
+main#p                   var    Ponto        0    21
+\end{lstlisting}
+
+Ao longo da análise, a pilha passa pelos estados \cod{[global]},
+\cod{[global, soma]}, \cod{[global, soma, soma\#block0]} durante o \cod{for},
+de volta a \cod{[global, soma]}, e depois \cod{[global, main]} e
+\cod{[global, main, main\#block1]} dentro do \cod{if}. Na linha 17, a
+declaração de \cod{t} consulta só \cod{main\#block1}, que está vazio, e é
+aceita; o \cod{escrever(t)} da linha 18 encontra primeiro \cod{main\#block1\#t}.
+Na linha 20, o bloco já saiu da pilha, e \cod{t} volta a ser \cod{main\#t}. O
+\cod{i} do \cod{for} fica num escopo próprio, aberto antes da declaração do
+contador e fechado ao fim do laço.

@@ -8,12 +8,26 @@
 % o \flushbottom do modelo abria buracos antes dos títulos.
 \raggedbottom
 
+% Numera o terceiro nível (3.3.1).
+\setcounter{secnumdepth}{3}
+
+% Legendas na mesma fonte do texto (o modelo usa sem serifa, que destoa da Garamond).
+\renewcommand{\captionfont}{\footnotesize\bfseries}
+\renewcommand{\captionlabelfont}{\bfseries}
+
 \makeatletter
-% O modelo só define \section e \subsection; este nível segue o mesmo padrão, em itálico.
-\renewcommand\subsubsection{\@startsection{subsubsection}{3}{\z@}%
-                       {-6\p@ \@plus -2\p@ \@minus -2\p@}%
-                       {0.1\p@}%
-                       {\normalfont\normalsize\bfseries\itshape}}
+% Resumo do modelo sem itálico (no rótulo e no texto).
+\renewenvironment{resumo}{%
+  \list{}{\advance\topsep by6pt\relax
+    \leftmargin=0.8cm \labelwidth=\z@ \listparindent=\z@
+    \itemindent\listparindent \rightmargin\leftmargin}%
+  \item[\hskip\labelsep\bfseries Resumo.]}%
+  {\endlist}
+
+% O modelo só define \section e \subsection; este nível segue o mesmo padrão.
+% Pelo titlesec, como os outros níveis, para o número sair certo (3.3.1).
+\titleformat{\subsubsection}{\normalfont\normalsize\bfseries}{\thesubsubsection.}{1ex}{}
+\titlespacing*{\subsubsection}{0pt}{6pt plus 2pt minus 2pt}{0pt}
 
 % O hyperref troca o \@lbibitem do modelo e volta a imprimir o rótulo [Autor Ano] na
 % margem. Refaz a versão do modelo (referência sem rótulo), mantendo a âncora do link.

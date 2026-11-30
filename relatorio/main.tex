@@ -7,11 +7,14 @@
 
 \usepackage{sbc-template}        % modelo SBC: A4, margens, Times 12pt, títulos e legendas
 \usepackage[T1]{fontenc}
+\usepackage[lining]{ebgaramond}  % EB Garamond no texto, no lugar da Times do modelo
+\renewcommand{\ttdefault}{lmtt}  % Latin Modern Mono no código, no lugar da Courier
 \usepackage[utf8]{inputenc}
 \usepackage[brazilian,shorthands=off]{babel}   % sem atalhos: " aparece em código
 \usepackage{graphicx,url}
 \usepackage{booktabs}            % tabelas sem linhas verticais, como pede o modelo
 \usepackage{tabularx}
+\usepackage{longtable}         % tabela de verificações, que passa de uma página
 \usepackage{xcolor}
 \usepackage{listings}
 \usepackage[hidelinks,pdftitle={LastroLang: especificação da linguagem e implementação do compilador},

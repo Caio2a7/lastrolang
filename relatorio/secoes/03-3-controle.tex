@@ -1,8 +1,131 @@
 % Issue #32 (Documentar condicionais e repetição).
-% - if/else if/else, while e for ... to (inclusivo)
-% - Dangling-else eliminado pelas chaves obrigatórias
-% - break/continue e os rótulos do laço mais interno
-% - Escopo do for e tradução para C com if (!c) goto, com exemplo
 
 \subsection{Condicionais e repetição}
 \label{sec:controle}
+
+A linguagem tem uma estrutura condicional, \cod{if} com \cod{else if} e
+\cod{else} opcionais, e duas de repetição: \cod{while}, com teste no início, e
+\cod{for}, que percorre um intervalo de inteiros com os dois extremos incluídos.
+Dentro dos laços, \cod{break} sai do laço mais interno e \cod{continue} passa à
+próxima iteração dele. Não há \cod{switch}: os tokens estão reservados, mas a
+gramática não os usa, e a cadeia de \cod{else if} cobre o mesmo caso.
+
+\subsubsection{Gramática e verificação}
+
+As produções são as da Seção~\ref{sec:sintaxe}. A condição de \cod{if} e
+\cod{while} passa pela produção \cod{cond}, que exige parênteses e chama
+\cod{verifica\_tipo(e, bool)}: a condição tem de ser \cod{bool}, e
+\cod{while (1)} ou \cod{if (x)} com \cod{x} inteiro são erros semânticos. No
+\cod{for}, o contador é sempre declarado no cabeçalho como \cod{int}, e o início
+e o limite têm de ser \cod{int}. Como o corpo de todas as estruturas é um bloco
+entre chaves, o dangling else não existe (Seção~\ref{sec:sintaxe}).
+
+Cada bloco abre um escopo próprio com \cod{scope\_push\_block}. No \cod{while},
+o bloco é aberto com a marca de laço. No \cod{for}, o escopo é aberto antes da
+declaração do contador, que fica visível só no corpo, e o corpo usa esse mesmo
+escopo. Assim, dois \cod{for} seguidos podem usar o mesmo nome \cod{i}, e o
+contador não existe depois do laço.
+
+\subsubsection{Rótulos, break e continue}
+
+O analisador sintático é de passada única, então os rótulos de um laço precisam
+existir antes de o corpo ser lido, para que um \cod{break} lá dentro saiba para
+onde desviar. Por isso a ação no meio da regra (\emph{mid-rule action}) de
+\cod{while} e de \cod{for} chama \cod{laco\_abre}, que empilha numa pilha de
+laços (em \cod{src/gen/gen.c}) um registro \cod{Laco} com três números de
+rótulo: \cod{teste}, o início do laço; \cod{brk}, a saída; e \cod{cont}, o
+destino do \cod{continue}. No \cod{while}, o \cod{continue} volta ao teste; no
+\cod{for}, ele vai ao incremento do contador, e esse rótulo só é criado (por
+\cod{laco\_cont}) se algum \cod{continue} o usar. \cod{break} e \cod{continue}
+consultam \cod{laco\_topo()}: se a pilha estiver vazia, o comando está fora de
+laço e é reportado como erro; senão, viram \cod{goto} para o rótulo do laço mais
+interno. Ao fim da regra, \cod{laco\_fecha} desempilha.
+
+\subsubsection{Tradução para C}
+
+O C gerado não usa \cod{if}/\cod{else}, \cod{while} nem \cod{for} do C: toda
+estrutura vira um desvio condicional \cod{if (!c) goto} e desvios
+incondicionais \cod{goto}, com rótulos \cod{\_Ln}. Os esquemas são:
+
+\begin{lstlisting}[style=saida,basicstyle=\ttfamily\scriptsize]
+if (c) A                if (!(c)) goto F;  A  F: ;
+if (c) A else B         if (!(c)) goto S;  A  goto F;  S: ;  B  F: ;
+while (c) A             T: ;  if (!(c)) goto F;  A  goto T;  F: ;
+for (int i := a to b) A { int i = a;  T: ;  if (i > b) goto F;
+                          A  [C: ;]  i = i + 1;  goto T;  F: ; }
+\end{lstlisting}
+
+Numa cadeia de \cod{else if}, o \cod{if} de dentro já termina num rótulo de
+saída, e o de fora o reaproveita em vez de criar outro (\cod{rotulo\_final}). O
+\cod{for} fica num bloco C próprio porque dois \cod{for} seguidos podem
+declarar o mesmo contador. O limite é avaliado uma vez só quando pode mudar
+durante o laço (por exemplo, quando é uma variável atribuída no corpo ou uma
+chamada); nesse caso ele é guardado num temporário \cod{\_tn} antes do laço.
+Constantes e expressões que o corpo não altera vão direto no teste. Como o
+parser monta o \cod{if} de dentro antes do de fora, os números saem fora de
+ordem; ao final de cada subprograma, \cod{renumera} os reescreve na ordem em que
+aparecem, a partir de 1.
+
+O programa abaixo usa todas as estruturas:
+
+\begin{lstlisting}[style=lastro]
+proc main() {
+    int i := 0;
+    while (i < 10) {
+        i := i + 1;
+        if (i = 3) {
+            continue;
+        } else if (i = 8) {
+            break;
+        } else {
+            escrever(i);
+        }
+    }
+    for (int k := 1 to 3) {
+        escrever(k);
+    }
+}
+\end{lstlisting}
+
+\noindent e gera o C abaixo. O \cod{continue} vira \cod{goto \_L1} (o teste do
+\cod{while}), o \cod{break} vira \cod{goto \_L2} (a saída), e os dois ramos do
+\cod{else if} compartilham o rótulo de fim \cod{\_L4}.
+
+\begin{lstlisting}[style=c]
+int main(void) {
+    int i = 0;
+    _L1: ;
+    if (!((i < 10))) goto _L2;
+    {
+        i = (i + 1);
+        if (!((i == 3))) goto _L3;
+        {
+            goto _L1;
+        }
+        goto _L4;
+        _L3: ;
+        if (!((i == 8))) goto _L5;
+        {
+            goto _L2;
+        }
+        goto _L4;
+        _L5: ;
+        {
+            escrever_int(i);
+        }
+        _L4: ;
+    }
+    goto _L1;
+    _L2: ;
+    {
+        int k = 1;
+        _L6: ;
+        if (k > 3) goto _L7;
+        escrever_int(k);
+        k = k + 1;
+        goto _L6;
+        _L7: ;
+    }
+    return 0;
+}
+\end{lstlisting}

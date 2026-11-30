@@ -1,6 +1,91 @@
 % Issue #29 (Documentar a especificação da linguagem): parte de apresentação.
-% - Visão geral da linguagem: para que serve, paradigma, tipagem estática
-% - Um programa de exemplo completo em Lastro e o C gerado
 
 \section{Apresentação da linguagem}
 \label{sec:apresentacao}
+
+Lastro é uma linguagem imperativa voltada a sistemas financeiros com alto volume
+de entrada e saída, como bancos, corretoras e bolsas. Os critérios que guiaram o
+projeto, em ordem de prioridade, são confiabilidade, legibilidade, velocidade e
+custo \cite{sebesta2016}. Por isso a linguagem tem tipagem estática
+obrigatória, exige que toda variável seja inicializada na declaração, usa escopo
+estático com blocos delimitados por chaves e não faz nenhuma conversão de tipo
+que possa perder informação: a única coerção implícita é de \cod{int} para
+\cod{float}. Valores monetários são representados como inteiros (centavos ou
+pontos-base), e o \cod{float} fica para cálculos auxiliares.
+
+O programa é uma sequência de declarações globais (constantes e tipos registro)
+seguida de subprogramas. Há dois tipos de subprograma: o procedimento
+(\cod{proc}), que não devolve valor, e a função (\cod{func}), que declara o tipo
+de retorno depois de \cod{->}. A execução começa em \cod{proc main()}. Os
+parâmetros são passados por valor, ou por referência quando marcados com
+\cod{ref} tanto na declaração quanto na chamada, o que deixa visível no ponto de
+chamada qual argumento pode ser alterado. Entrada e saída são feitas pelos
+embutidos \cod{ler} e \cod{escrever}.
+
+O compilador traduz o programa Lastro para um C simplificado, em que todo
+desvio de fluxo é um \cod{if (!c) goto} ou um \cod{goto}, e esse C é compilado
+pelo \cod{gcc} sem avisos. O exemplo abaixo, de \cod{programas/05\_mdc.txt},
+calcula o máximo divisor comum de dois números lidos da entrada, recebendo o
+resultado num parâmetro \cod{ref}.
+
+\begin{lstlisting}[style=lastro]
+proc mdc(int n, int m, ref int r) {
+    int resto_m_por_n := m - (m / n) * n;
+    int resto_n_por_m := n - (n / m) * m;
+
+    if (resto_m_por_n = 0) {
+        r := n;
+    } else if (resto_n_por_m = 0) {
+        r := m;
+    } else if (m > n) {
+        mdc(n, resto_m_por_n, ref r);
+    } else {
+        mdc(m, n, ref r);
+    }
+}
+
+proc main() {
+    int n := 0;
+    int m := 0;
+    ler(ref n);
+    ler(ref m);
+
+    int resultado := 0;
+    mdc(n, m, ref resultado);
+    escrever(resultado);
+}
+\end{lstlisting}
+
+O subprograma \cod{mdc} gera o C abaixo (o prólogo com os embutidos foi
+omitido). O parâmetro \cod{ref int r} vira o ponteiro \cod{int *r}, usado como
+\cod{(*r)} no corpo, e a cadeia de \cod{else if} reaproveita um único rótulo de
+saída.
+
+\begin{lstlisting}[style=c]
+void mdc(int n, int m, int *r) {
+    int resto_m_por_n = (m - ((m / n) * n));
+    int resto_n_por_m = (n - ((n / m) * m));
+    if (!((resto_m_por_n == 0))) goto _L1;
+    {
+        (*r) = n;
+    }
+    goto _L2;
+    _L1: ;
+    if (!((resto_n_por_m == 0))) goto _L3;
+    {
+        (*r) = m;
+    }
+    goto _L2;
+    _L3: ;
+    if (!((m > n))) goto _L4;
+    {
+        mdc(n, resto_m_por_n, &(*r));
+    }
+    goto _L2;
+    _L4: ;
+    {
+        mdc(m, n, &(*r));
+    }
+    _L2: ;
+}
+\end{lstlisting}

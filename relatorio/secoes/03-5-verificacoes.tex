@@ -1,7 +1,126 @@
 % Issue #34 (Documentar as verificações semânticas).
-% - Tabela única: regra, mensagem de erro e exemplo de cada verificação
-% - Tipos, coerções, faixas, duplicidade e shadowing, declaração, constantes, chamadas,
-%   texto só em escrever e controle de fluxo
 
 \subsection{Verificações realizadas}
 \label{sec:verificacoes}
+
+As verificações semânticas são feitas nas ações do analisador sintático, na
+mesma passada, pelas funções de \cod{src/semantic/semantico.c}. Cada erro é
+impresso em \cod{stderr} por \cod{erro\_semantico} no formato
+\cod{linha N: erro semântico: mensagem}, e a análise continua, para que um
+programa com vários erros os mostre todos de uma vez. Uma expressão com erro
+recebe o tipo interno \cod{erro}, que as verificações seguintes aceitam em
+silêncio; assim um único engano não gera uma cascata de mensagens. No fim, se
+houve algum erro, o compilador imprime a contagem, não escreve nenhum C e sai com
+código 1.
+
+A Tabela~\ref{tab:verificacoes} lista as verificações, com um exemplo que a
+dispara e a mensagem produzida. Todas as mensagens foram obtidas executando o
+compilador; \cod{N} é uma constante, \cod{x} uma variável \cod{int},
+\cod{g} uma \cod{float}, \cod{v} um \cod{int[2]} e \cod{p} um
+\cod{proc p(ref int a)}.
+
+{\small
+\begin{longtable}{@{}>{\raggedright\arraybackslash}p{3.4cm}>{\raggedright\arraybackslash}p{4.0cm}>{\raggedright\arraybackslash}p{6.4cm}@{}}
+\caption{Verificações semânticas}\label{tab:verificacoes}\\
+\toprule
+Regra & Exemplo & Mensagem \\
+\midrule
+\endfirsthead
+\toprule
+Regra & Exemplo & Mensagem \\
+\midrule
+\endhead
+\bottomrule
+\endfoot
+\multicolumn{3}{@{}l}{\emph{Declarações e escopos}} \\
+Uso de nome não declarado & \cod{y := 1;} & \cod{'y' não declarado} \\
+Duplicidade no mesmo escopo & \cod{int x := 2;} (de novo) & \cod{'x' já declarado no escopo 'main'} \\
+Nome de subprograma reusado & \cod{int main := 1;} & \cod{'main' já é o nome de um subprograma} \\
+Nome de tipo reusado (vira \cod{TYPE\_ID}) & \cod{int Ponto := 1;} & \cod{syntax error perto de 'Ponto'} \\
+Inicializador vê só o nome de fora & \cod{int z := z;} & \cod{'z' não declarado} \\
+Campo repetido no registro & \cod{type T \{int a; int a;\};} & \cod{campo 'a' já declarado no registro 'T'} \\
+Registro contido em si mesmo & \cod{type No \{No p;\};} & \cod{registro 'No' não pode conter a si mesmo no campo 'p'; use \^{}No} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Constantes e faixas}} \\
+Atribuir a constante & \cod{N := 3;} & \cod{não é possível atribuir à constante 'N'} \\
+Constante como \cod{ref} & \cod{p(ref N);} & \cod{constante 'N' não pode ser passada como 'ref'} \\
+Tamanho de array não constante & \cod{int[x] w := \ldots} & \cod{tamanho 'x' não é const int} \\
+Tamanho de array positivo & \cod{int[0] w := \ldots} & \cod{tamanho do array tem de ser > 0} \\
+Inicializador com o tamanho do array & \cod{int[2] w := [0; 3];} & \cod{'w' tem 2 elementos, mas o inicializador tem 3} \\
+Dimensões do inicializador & \cod{int[2] w := [0; 2, 2];} & \cod{'w' tem 1 dimensão(ões), mas o inicializador tem 2} \\
+Valores do registro & \cod{Ponto q := \{1\};} & \cod{quantidade de valores incompatível na inicialização de 'q'} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Tipos e coerções}} \\
+Inicialização compatível & \cod{int x := true;} & \cod{inicialização incompatível: esperado 'int', recebeu 'bool'} \\
+Sem coerção \cod{float} para \cod{int} & \cod{int h := g;} & \cod{inicialização incompatível: esperado 'int', recebeu 'float'} \\
+Atribuição compatível & \cod{x := g;} & \cod{atribuição incompatível: esperado 'int', recebeu 'float'} \\
+Operandos do operador & \cod{x + true} & \cod{operador '+' incompatível com 'int' e 'bool'} \\
+Operando unário & \cod{!x} & \cod{operador '!' incompatível com 'int'} \\
+Expoente inteiro & \cod{2 ** 1.5} & \cod{expoente de '**' tem de ser 'int'} \\
+Índice inteiro & \cod{v[true]} & \cod{índice de 'v' tem de ser 'int', mas recebeu 'bool'} \\
+Indexar só array & \cod{x[0]} & \cod{'x' não é array (tipo 'int')} \\
+Campo só de registro & \cod{x.a} & \cod{acesso ao campo 'a' exige um registro} \\
+Campo existente & \cod{q.z} & \cod{registro 'Ponto' não tem campo 'z'} \\
+Texto só em \cod{escrever} & \cod{int z := "oi";} & \cod{syntax error perto de '"oi"'} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Controle de fluxo}} \\
+Condição \cod{bool} & \cod{while (1) \{ \}} & \cod{condição tem de ser 'bool', mas recebeu 'int'} \\
+Limites do \cod{for} inteiros & \cod{for (int i := 0 to g)} & \cod{limite do for tem de ser 'int', mas recebeu 'float'} \\
+\cod{break} dentro de laço & \cod{break;} fora de laço & \cod{break fora de laço} \\
+\cod{continue} dentro de laço & \cod{continue;} fora de laço & \cod{continue fora de laço} \\
+Existência de \cod{main} & programa sem \cod{main} & \cod{o programa não tem main} \\
+Forma de \cod{main} & \cod{func main() -> int} & \cod{main tem de ser 'proc main()', sem parâmetros} \\
+\midrule
+\multicolumn{3}{@{}l}{\emph{Subprogramas e chamadas}} \\
+Subprograma declarado & \cod{r();} & \cod{subprograma 'r' não declarado} \\
+Chamar só subprograma & \cod{x();} & \cod{'x' não é um subprograma} \\
+Quantidade de argumentos & \cod{p();} & \cod{'p' espera 1 argumento(s), mas recebeu 0} \\
+\cod{ref} exigido & \cod{p(x);} & \cod{argumento 1 de 'p' exige 'ref'} \\
+\cod{ref} indevido & \cod{f(ref x)} com parâmetro por valor & \cod{argumento 1 de 'f' não é parâmetro 'ref'} \\
+Tipo do argumento \cod{ref} idêntico & \cod{p(ref g);} & \cod{argumento 1 ('ref') de 'p' incompatível: esperado 'int', recebeu 'float'} \\
+Tipo do argumento por valor & \cod{f(g)} com \cod{int} & \cod{argumento 1 de 'f' incompatível: esperado 'int', recebeu 'float'} \\
+Procedimento fora de expressão & \cod{x := p(ref x);} & \cod{procedimento não pode ser usado em expressão} \\
+\cod{return} de procedimento & \cod{return 1;} num \cod{proc} & \cod{procedimento 'p' não pode retornar valor} \\
+\cod{return} de função com valor & \cod{return;} numa \cod{func} & \cod{função 'f' exige valor no return} \\
+Tipo do retorno & \cod{return true;} em \cod{-> int} & \cod{retorno incompatível: esperado 'int', recebeu 'bool'} \\
+Função com \cod{return} & \cod{func f() -> int \{ \}} & \cod{função 'f' não possui comando return} \\
+Função não devolve array & \cod{func f() -> int[2]} & \cod{função não pode retornar array; use parâmetro 'ref'} \\
+Argumentos de \cod{ler} & \cod{ler(x);} & \cod{argumento de 'ler' exige 'ref'} \\
+Argumentos de \cod{escrever} & \cod{escrever(v);} & \cod{'escrever' espera tipo escalar ou texto, mas recebeu 'int[2]'} \\
+Aridade dos embutidos & \cod{escrever(1, 2);} & \cod{'escrever' espera 1 argumento, mas recebeu 2} \\
+\end{longtable}
+}
+
+O texto não é uma expressão na gramática, só um argumento de chamada, então
+\cod{int z := "oi"} já é rejeitado pelo parser; dentro de uma chamada que não
+seja \cod{escrever}, como \cod{ler("oi")}, a verificação é semântica. As faixas
+verificadas são as que podem ser decididas em compilação: tamanho de array
+positivo, tamanho e dimensões do inicializador iguais aos do tipo. O acesso a um
+índice fora do array (\cod{v[5]} com \cod{v} de 2 elementos) ainda não é
+verificado, nem em compilação nem no C gerado (Seção~\ref{sec:limitacoes}).
+
+O exemplo abaixo junta vários erros num único programa e mostra que a análise
+segue depois de cada um.
+
+\begin{lstlisting}[style=lastro]
+const int N := 2;
+proc p(ref int a) { return 1; }
+proc main() {
+    int x := true;
+    N := 3;
+    while (1) { }
+    break;
+    p(x);
+}
+\end{lstlisting}
+
+\begin{lstlisting}[style=saida,basicstyle=\ttfamily\footnotesize,breaklines=true]
+linha 2: erro semântico: procedimento 'p' não pode retornar valor
+linha 4: erro semântico: inicialização incompatível: esperado 'int', recebeu 'bool'
+linha 5: erro semântico: não é possível atribuir à constante 'N'
+linha 6: erro semântico: condição tem de ser 'bool', mas recebeu 'int'
+linha 7: erro semântico: break fora de laço
+linha 8: erro semântico: argumento 1 de 'p' exige 'ref'
+6 erro(s) semântico(s)
+REJEITADO: programa contém erro
+\end{lstlisting}
