@@ -142,6 +142,7 @@ O C gerado não usa `while`, `for` nem `else`: todo controle de fluxo vira `if (
 | `proc main()` | `int main(void)`, terminando em `return 0;` |
 | `ref int x` | `int *x`, usado como `(*x)` e passado como `&x` |
 | `int[N] v` sem `ref` | cópia local com `memcpy`, então o chamador não muda |
+| `v[e]` | `v[e]` se `e` é literal/`const` dentro de `[0, N-1]` (fora dá erro em compilação); `v[_indice(e, N, linha)]` se `e` é calculado (encerra com mensagem se sair da faixa) |
 | `[e; n]` | laço de preenchimento com `goto`; `e` vai direto no laço, ou para um temporário `_tN` calculado uma vez quando chama função ou usa o nome do array |
 | `for (int i := a to b)` | bloco com `int i = a;` e `if (i > b) goto`; `b` vai para um temporário `_tN` só quando pode mudar no corpo (chamada, ponteiro, `ref`, índice ou variável que o corpo usa), e o rótulo do `continue` só aparece quando o corpo tem `continue` |
 | `ler(ref x)`, `escrever(e)` | funções embutidas no topo do C, uma por tipo (`ler_int`, `escrever_float`...), sobre `scanf`/`printf` |

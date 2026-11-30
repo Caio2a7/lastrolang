@@ -174,6 +174,20 @@ int main(void) {
     Atr mist = atr_bin(atr("1", &type_int, 14), "+", atr("2.5", &type_float, 14), OP_ARITMETICO);
     assert(mist.tipo == &type_float && strcmp(mist.cod, "(((double)1) + 2.5)") == 0);
 
+    /* Faixas de índices (#12): literal/const em compilação; expressão calculada gera _indice no C */
+    int e12 = erros_semanticos();
+    Atr ok0 = verifica_indexacao(v, atr_int("0", 0, 30), 30);
+    Atr ok2 = verifica_indexacao(v, atr_int("2", 2, 30), 30);
+    assert(strcmp(ok0.cod, "v[0]") == 0 && strcmp(ok2.cod, "v[2]") == 0 && erros_semanticos() == e12);
+    verifica_indexacao(v, atr_int("3", 3, 31), 31);
+    assert(erros_semanticos() == e12 + 1);
+    Atr neg1 = atr_un("-", atr_int("1", 1, 32), OP_ARITMETICO);
+    assert(neg1.tem_val && neg1.val == -1);
+    verifica_indexacao(v, neg1, 32);
+    assert(erros_semanticos() == e12 + 2);
+    Atr calc = verifica_indexacao(v, atr("i", &type_int, 33), 33);
+    assert(strcmp(calc.cod, "v[_indice(i, 3, 33)]") == 0 && erros_semanticos() == e12 + 2);
+
     puts("tipos: OK");
     return 0;
 }

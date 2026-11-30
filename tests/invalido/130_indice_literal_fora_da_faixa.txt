@@ -1,0 +1,6 @@
+const int MAX := 1000;
+proc main() {
+    int[MAX] v := [0; MAX];
+    v[1000] := 1;
+}
+// erro: linha 4: erro semântico: índice 1000 fora da faixa [0, 999]

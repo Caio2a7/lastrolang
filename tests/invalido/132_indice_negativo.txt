@@ -1,0 +1,5 @@
+proc main() {
+    int[3] v := [0; 3];
+    v[-1] := 5;
+}
+// erro: linha 3: erro semântico: índice -1 fora da faixa [0, 2]

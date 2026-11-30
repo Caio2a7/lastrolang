@@ -1,0 +1,24 @@
+const int MAX := 5;
+
+proc incrementa(ref int x) {
+    x := x + 1;
+}
+
+proc main() {
+    int[MAX] v := [10; MAX];
+    int i := 2;
+    v[0] := 1;
+    v[i] := 20;
+    incrementa(ref v[i]);
+    escrever(v[0]);
+    escrever(v[i]);
+    escrever(v[MAX - 1]);
+
+    int[2][3] m := [0; 2, 3];
+    for (int r := 0 to 1) {
+        for (int c := 0 to 2) {
+            m[r][c] := r * 10 + c;
+        }
+    }
+    escrever(m[1][2]);
+}

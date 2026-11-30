@@ -1,0 +1,12 @@
+const int MAX := 1000;
+
+proc main() {
+    int[MAX] v := [0; MAX];
+    v[1000] := 1;
+    escrever(v[MAX]);
+    v[-1] := 2;
+
+    int[2][3] m := [0; 2, 3];
+    m[2][0] := 1;
+    m[0][3] := 1;
+}

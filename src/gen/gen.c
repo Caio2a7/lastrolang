@@ -35,6 +35,16 @@ const char *gen_prologo =
     "    for (int i = 0; i < e; i++) r = r * b;\n"
     "    return r;\n"
     "}\n"
+    "\n"
+    "/* Verificação de faixa de índice em tempo de execução. */\n"
+    "static inline int _indice(int i, int tam, int linha) {\n"
+    "    if (i < 0 || i >= tam) {\n"
+    "        fprintf(stderr, \"linha %d: erro em tempo de execução: índice %d fora da faixa [0, %d]\\n\",\n"
+    "                linha, i, tam - 1);\n"
+    "        exit(1);\n"
+    "    }\n"
+    "    return i;\n"
+    "}\n"
     "\n";
 
 /* Número novo e único no programa: nomeia rótulos (_L3) e temporários (_t4). renumera() os
