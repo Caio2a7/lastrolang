@@ -31,6 +31,36 @@ proc main() {
 - **Comandos:** declaração com inicialização obrigatória, atribuição, chamada, `if` / `else if` / `else`, `while`, `for (int i := a to b)`, `break`, `continue` e `return`.
 - **Comentários:** `//` até o fim da linha.
 
+## Uso
+
+Requisitos: `gcc`, `flex` e `bison` (chamado como `yacc`), e `make`.
+
+```sh
+make                                  # gera build/compilador (as três etapas abaixo)
+make parser                           # bison: parser.y -> build/y.tab.c e build/y.tab.h
+make lexer                            # flex: lexer.l -> build/lex.yy.c (depois do parser, usa o y.tab.h)
+make compilador                       # gcc: liga parser, léxico, semântico e geração em build/compilador
+
+./build/compilador < programa.txt > programa.c   # traduz para C simplificado
+gcc -Wall -Werror -o programa programa.c && ./programa  # compila o C gerado e executa
+./build/compilador -t < programa.txt  # traduz exibindo o trace da derivação (shift/reduce) em stderr
+./build/compilador -s < programa.txt  # imprime as tabelas de tipos, subprogramas e símbolos no lugar do C
+make run P=tests/valido/03_funcao_juros.txt  # traduz, compila com gcc -Wall -Werror e executa
+
+make test                             # válidos passam pelo gcc; inválidos léxicos, sintáticos e semânticos têm de dar erro
+make test-tabelas / make test-tipos   # testes em C das tabelas, escopos e tipos, sem o parser
+make conflitos                        # resume os conflitos do autômato LALR (build/y.output)
+make test-conflitos                   # associatividade, precedência, if aninhado e dangling else (docs/conflitos.md)
+make test-parametros                  # parâmetros por valor e ref, conferidos executando o binário
+
+make doc                              # gera RELATORIO.pdf a partir de relatorio/ (LaTeX, modelo SBC)
+make clean                            # remove build/
+```
+
+Erros são reportados com a linha e o token onde foram detectados, por exemplo `linha 2: syntax error perto de '='`. O código de saída é 0 quando o programa é aceito e 1 quando há erro.
+
+O C só é escrito em stdout quando o programa é aceito; erros e o ACEITO/REJEITADO vão para stderr.
+
 ### Registros
 
 ```lastro
@@ -97,28 +127,6 @@ programa.lastro → analisador léxico → analisador sintático → análise se
 2. **Análise sintática (parsing):** `src/parser/parser.y` vira a função `yyparse()`, um parser LALR(1) que pede um token por vez ao léxico e confere a estrutura do programa contra a gramática.
 3. **Análise semântica (semantic analysis) e geração de código (code generation):** acontecem nas ações semânticas do `parser.y`, numa única passada. Elas usam a tabela de símbolos e a pilha de escopos de `src/semantic/` e montam o código C em `src/gen/`.
 4. **gcc:** compila o C gerado em executável.
-
-## Uso
-
-Requisitos: `gcc`, `flex` e `bison` (chamado como `yacc`), e `make`.
-
-```sh
-make                                  # gera build/compilador
-./build/compilador < programa.txt > programa.c   # traduz para C simplificado
-./build/compilador -t < programa.txt  # traduz exibindo o trace da derivação (shift/reduce) em stderr
-./build/compilador -s < programa.txt  # imprime as tabelas de tipos, subprogramas e símbolos no lugar do C
-make run P=tests/valido/03_funcao_juros.txt  # traduz, compila com gcc -Wall -Werror e executa
-make test                             # válidos passam pelo gcc; inválidos têm de dar erro
-make conflitos                        # resume os conflitos do autômato LALR (build/y.output)
-make test-conflitos                   # associatividade, precedência, if aninhado e dangling else (docs/conflitos.md)
-make test-parametros                  # parâmetros por valor e ref, conferidos executando o binário
-make doc                              # gera RELATORIO.pdf a partir de relatorio/ (LaTeX, modelo SBC)
-make clean                            # remove build/
-```
-
-Erros são reportados com a linha e o token onde foram detectados, por exemplo `linha 2: syntax error perto de '='`. O código de saída é 0 quando o programa é aceito e 1 quando há erro.
-
-O C só é escrito em stdout quando o programa é aceito; erros e o ACEITO/REJEITADO vão para stderr.
 
 ### C simplificado
 

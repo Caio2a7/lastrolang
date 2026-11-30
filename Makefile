@@ -1,27 +1,126 @@
-CC      = gcc
-LEX     = lex
-YACC    = yacc -d -v -t
+# Makefile do compilador Lastro.
+#
+# O compilador é construído em três etapas, nesta ordem:
+#
+#   make parser      bison: src/parser/parser.y -> build/y.tab.c (yyparse) e build/y.tab.h (códigos dos tokens)
+#   make lexer       flex:  src/lexer/lexer.l   -> build/lex.yy.c (yylex); usa o y.tab.h, por isso vem depois
+#   make compilador  gcc:   y.tab.c + lex.yy.c + src/semantic + src/gen -> build/compilador
+#
+# "make" sozinho faz as três. Cada etapa só roda de novo se a sua origem mudou.
+
 BUILD   = build
-CFLAGS  = -Wall -Isrc -I$(BUILD)
 TARGET  = $(BUILD)/compilador
 SRCS    = $(wildcard src/semantic/*.c src/gen/*.c)
+HDRS    = $(wildcard src/*/*.h)
 
-all: $(TARGET)
+CC      = gcc
+CFLAGS  = -Wall -Isrc -I$(BUILD)
+LEX     = lex
+# -d gera o y.tab.h, -v gera o y.output (estados e itens), -t liga o trace usado por "compilador -t"
+YACC    = yacc -d -v -t
+# Compila o C que o Lastro gera: qualquer aviso do gcc vira erro.
+CGEN    = $(CC) -Wall -Werror
 
-$(TARGET): $(BUILD)/y.tab.c $(BUILD)/lex.yy.c $(SRCS) | $(BUILD)
-	$(CC) $(CFLAGS) -o $@ $^ -lfl
+all: compilador
 
-$(BUILD)/y.tab.c $(BUILD)/y.tab.h: src/parser/parser.y | $(BUILD)
+# ---------------------------------------------------------------- build do compilador
+
+parser: $(BUILD)/y.tab.c
+lexer: $(BUILD)/lex.yy.c
+compilador: $(TARGET)
+
+# "&:" diz ao make que um único yacc gera os dois arquivos (sem ele, o yacc rodaria duas vezes).
+$(BUILD)/y.tab.c $(BUILD)/y.tab.h &: src/parser/parser.y | $(BUILD)
 	$(YACC) -o $(BUILD)/y.tab.c $<
 
 $(BUILD)/lex.yy.c: src/lexer/lexer.l $(BUILD)/y.tab.h | $(BUILD)
 	$(LEX) -o $@ $<
 
+# Os .h entram como dependência para recompilar quando mudam, mas só os .c vão para o gcc.
+$(TARGET): $(BUILD)/y.tab.c $(BUILD)/lex.yy.c $(SRCS) $(HDRS) | $(BUILD)
+	$(CC) $(CFLAGS) -o $@ $(filter %.c,$^)
+
 $(BUILD):
 	mkdir -p $@
 
-# Relatório (LaTeX, modelo SBC) em RELATORIO.pdf na raiz. Compila dentro de build/relatorio
-# para os auxiliares não sujarem relatorio/; pdflatex roda 3 vezes (bibtex + sumário + referências).
+# ---------------------------------------------------------------- uso
+
+# Traduz um programa Lastro para C, compila com o gcc e executa: make run P=programas/05_mdc.txt
+run: $(TARGET)
+	@test -n "$(P)" || { echo "uso: make run P=programa.txt"; exit 1; }
+	./$(TARGET) < $(P) > $(BUILD)/programa.c
+	$(CGEN) -o $(BUILD)/programa $(BUILD)/programa.c
+	./$(BUILD)/programa
+
+# ---------------------------------------------------------------- testes
+
+# Três grupos; o make para no primeiro grupo com falha.
+#   tests/valido/            o compilador aceita, e o C gerado passa pelo gcc -Wall -Werror
+#   tests/invalido/          o compilador rejeita com a mensagem do comentário "// erro: linha N: ..."
+#   tests/semantic/invalido/ o compilador rejeita com pelo menos um "erro semântico"
+test: $(TARGET)
+	@echo "== Válidos =="
+	@falhas=0; for f in tests/valido/*.txt; do \
+		if ./$(TARGET) < $$f > $(BUILD)/teste.c 2>/dev/null && $(CGEN) -o $(BUILD)/teste $(BUILD)/teste.c; \
+		then echo "OK      $$f"; else echo "FALHOU  $$f"; falhas=$$((falhas+1)); fi; \
+	done; echo "$$falhas falha(s)"; echo; [ $$falhas -eq 0 ]
+	@echo "== Inválidos (léxicos e sintáticos) =="
+	@falhas=0; for f in tests/invalido/*.txt; do \
+		esperado=$$(sed -n 's|^// erro: ||p' $$f); \
+		saida=$$(./$(TARGET) < $$f 2>&1 >/dev/null); st=$$?; \
+		if [ $$st -eq 1 ] && printf '%s\n' "$$saida" | grep -qF "$$esperado"; then echo "OK      $$f"; \
+		else echo "FALHOU  $$f (esperado '$$esperado')"; printf '%s\n' "$$saida" | sed 's/^/        /'; falhas=$$((falhas+1)); fi; \
+	done; echo "$$falhas falha(s)"; echo; [ $$falhas -eq 0 ]
+	@echo "== Inválidos semânticos =="
+	@falhas=0; for f in tests/semantic/invalido/*.txt; do \
+		if ./$(TARGET) < $$f > /dev/null 2> $(BUILD)/erro; then echo "FALHOU  $$f (aceito)"; falhas=$$((falhas+1)); \
+		elif grep -q "erro semântico" $(BUILD)/erro; then echo "OK      $$f"; \
+		else echo "FALHOU  $$f (sem erro semântico)"; sed 's/^/        /' $(BUILD)/erro; falhas=$$((falhas+1)); fi; \
+	done; echo "$$falhas falha(s)"; [ $$falhas -eq 0 ]
+
+# Parâmetros por valor e ref: executa o programa e compara a saída com os comentários "// saida:".
+test-parametros: $(TARGET)
+	@falhas=0; for f in tests/parametros/*.txt; do \
+		sed -n 's|.*// saida: ||p' $$f > $(BUILD)/esperado; \
+		if ./$(TARGET) < $$f > $(BUILD)/param.c 2>/dev/null && \
+		   $(CGEN) -o $(BUILD)/param $(BUILD)/param.c && \
+		   ./$(BUILD)/param | diff $(BUILD)/esperado -; \
+		then echo "OK    $$f"; else echo "FALHA $$f"; falhas=$$((falhas+1)); fi; \
+	done; echo "$$falhas falha(s)"; [ $$falhas -eq 0 ]
+
+# Testes em C, sem o parser: tabelas e pilha de escopos, e tipos das expressões.
+# As mensagens de erro que aparecem são esperadas; o resultado é a última linha (OK).
+test-tabelas: | $(BUILD)
+	$(CC) $(CFLAGS) -o $(BUILD)/tabelas_test tests/tabelas_test.c $(SRCS)
+	./$(BUILD)/tabelas_test
+
+test-tipos: | $(BUILD)
+	$(CC) $(CFLAGS) -o $(BUILD)/tipos_test tests/tipos_test.c $(SRCS)
+	./$(BUILD)/tipos_test
+
+# ---------------------------------------------------------------- conflitos (critério 1C, docs/conflitos.md)
+
+# Mostra os conflitos da gramática do compilador (nenhum) e da variante didática (1 shift-reduce).
+conflitos: $(BUILD)/y.tab.c $(BUILD)/dangling_else
+	@echo "== Gramática do compilador ($(BUILD)/y.output) =="
+	@grep -i "conflict" $(BUILD)/y.output || echo "Nenhum conflito reportado."
+	@echo "== Variante didática com if sem chaves ($(BUILD)/dangling_else.output) =="
+	@grep -i "conflict" $(BUILD)/dangling_else.output
+
+# Gramática mínima com if sem chaves (dangling else), fora do compilador. O aviso do conflito
+# é silenciado porque ele é o objetivo; o yacc o resolve com shift.
+$(BUILD)/dangling_else: tests/conflitos/dangling_else.y | $(BUILD)
+	$(YACC) -Wno-conflicts-sr -o $(BUILD)/dangling_else.tab.c $<
+	$(CC) -Wall -o $@ $(BUILD)/dangling_else.tab.c
+
+# Associatividade, precedência, if aninhado, ID seguido de ( ou [ e o dangling else.
+test-conflitos: $(TARGET) $(BUILD)/dangling_else
+	@sh tests/conflitos/testa.sh
+
+# ---------------------------------------------------------------- relatório
+
+# relatorio/ (LaTeX, modelo SBC) -> RELATORIO.pdf. Compila em build/relatorio para os arquivos
+# auxiliares não sujarem relatorio/; o pdflatex roda 3 vezes por causa do bibtex, do sumário e das referências.
 TEXDIR   = $(BUILD)/relatorio
 TEXENV   = TEXINPUTS=$(CURDIR)/relatorio//: BIBINPUTS=$(CURDIR)/relatorio: BSTINPUTS=$(CURDIR)/relatorio:
 PDFLATEX = $(TEXENV) pdflatex -interaction=nonstopmode -halt-on-error $(CURDIR)/relatorio/main.tex >/dev/null
@@ -35,64 +134,7 @@ RELATORIO.pdf: $(wildcard relatorio/*.tex relatorio/*.sty relatorio/*.bst relato
 	@cp $(TEXDIR)/main.pdf $@
 	@echo "gerado: $@"
 
-# Gera o C, compila com gcc -Wall -Werror e executa: make run P=tests/valido/03_funcao_juros.txt
-run: all
-	./$(TARGET) < $(P) > $(BUILD)/programa.c
-	$(CC) -Wall -Werror -o $(BUILD)/programa $(BUILD)/programa.c
-	./$(BUILD)/programa
-
-test: all
-	@echo "== Casos válidos (C gerado tem de compilar com gcc -Wall -Werror) =="
-	@for f in tests/valido/*.txt; do echo "-- $$f --"; ./$(TARGET) < $$f > $(BUILD)/teste.c && $(CC) -Wall -Werror -o $(BUILD)/teste $(BUILD)/teste.c && echo "gcc: OK"; echo; done
-	@echo "== Casos inválidos (REJEITADO com o erro do comentário '// erro: linha N: ...') =="
-	@falhas=0; for f in tests/invalido/*.txt; do \
-		esperado=$$(sed -n 's|^// erro: ||p' $$f); \
-		saida=$$(./$(TARGET) < $$f 2>&1 >/dev/null); st=$$?; \
-		if [ $$st -eq 1 ] && printf '%s\n' "$$saida" | grep -qF "$$esperado"; then echo "OK      $$f"; \
-		else echo "FALHOU  $$f (esperado '$$esperado')"; printf '%s\n' "$$saida" | sed 's/^/        /'; falhas=$$((falhas+1)); fi; \
-	done; echo "$$falhas falha(s)"; echo; [ $$falhas -eq 0 ]
-	@echo "== Casos semânticos inválidos (devem dar erro) =="
-	@for f in tests/semantic/invalido/*.txt; do echo "-- $$f --"; ./$(TARGET) < $$f; echo; done
-
-# Teste em C das tabelas e da pilha de escopos (issues #5 e #6).
-test-tabelas: | $(BUILD)
-	$(CC) $(CFLAGS) -o $(BUILD)/tabelas_test tests/tabelas_test.c $(SRCS)
-	./$(BUILD)/tabelas_test
-
-# Teste em C dos tipos de expressões (issue #9).
-test-tipos: | $(BUILD)
-	$(CC) $(CFLAGS) -o $(BUILD)/tipos_test tests/tipos_test.c $(SRCS)
-	./$(BUILD)/tipos_test
-
-# Mostra o resumo de conflitos do y.output (gerado pelo -v do yacc),
-# útil para conferir contra as tabelas LR(0)/SLR/LR(1)/LALR(1) feitas à mão.
-conflitos: $(BUILD)/y.tab.c $(BUILD)/dangling_else
-	@echo "== Gramática do compilador ($(BUILD)/y.output) =="
-	@grep -i "conflict" $(BUILD)/y.output || echo "Nenhum conflito reportado."
-	@echo "== Variante didática com if sem chaves ($(BUILD)/dangling_else.output) =="
-	@grep -i "conflict" $(BUILD)/dangling_else.output
-
-# Variante da gramática com o dangling else (issue #24): 1 conflito S/R, resolvido por shift.
-$(BUILD)/dangling_else: tests/conflitos/dangling_else.y | $(BUILD)
-	$(YACC) -Wno-conflicts-sr -o $(BUILD)/dangling_else.tab.c $<
-	$(CC) -Wall -o $@ $(BUILD)/dangling_else.tab.c
-
-# Associatividade, precedência, if aninhado e ID seguido de ( ou [ (issue #24).
-test-conflitos: all $(BUILD)/dangling_else
-	@sh tests/conflitos/testa.sh
-
-# Passagem de parâmetros por valor e ref (issue #27): executa o programa e compara
-# o que ele imprime com os comentários "// saida:", na ordem.
-test-parametros: all
-	@falhas=0; for f in tests/parametros/*.txt; do \
-		sed -n 's|.*// saida: ||p' $$f > $(BUILD)/esperado; \
-		if ./$(TARGET) < $$f > $(BUILD)/param.c 2>/dev/null && \
-		   $(CC) -Wall -Werror -o $(BUILD)/param $(BUILD)/param.c && \
-		   ./$(BUILD)/param | diff $(BUILD)/esperado -; \
-		then echo "OK    $$f"; else echo "FALHA $$f"; falhas=$$((falhas+1)); fi; \
-	done; echo "$$falhas falha(s)"; [ $$falhas -eq 0 ]
-
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all run test test-tabelas test-tipos conflitos test-conflitos test-parametros clean doc
+.PHONY: all parser lexer compilador run test test-parametros test-tabelas test-tipos conflitos test-conflitos doc clean
