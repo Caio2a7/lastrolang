@@ -9,10 +9,9 @@ const char *gen_prologo =
     "#include <stdlib.h>\n"
     "#include <string.h>\n"
     "\n"
-    "/* Lastro aceita variável não lida e o for gera rótulo de continue mesmo sem continue. */\n"
+    "/* Lastro aceita variável não lida. */\n"
     "#pragma GCC diagnostic ignored \"-Wunused-variable\"\n"
     "#pragma GCC diagnostic ignored \"-Wunused-but-set-variable\"\n"
-    "#pragma GCC diagnostic ignored \"-Wunused-label\"\n"
     "#pragma GCC diagnostic ignored \"-Wunused-const-variable\"\n"
     "\n"
     "/* Embutidos: um por tipo, porque C não tem sobrecarga. float é double no C. */\n"
@@ -49,14 +48,20 @@ static int novo(void) {
 static Laco lacos[MAX_LACOS];
 static int n_lacos = 0;
 
-void laco_abre(void) {
+void laco_abre(int eh_for) {
     if (n_lacos == MAX_LACOS) {
         fprintf(stderr, "mais de %d laços aninhados\n", MAX_LACOS);
         exit(1);
     }
-    lacos[n_lacos].cont = novo();
-    lacos[n_lacos].brk = novo();
-    n_lacos++;
+    Laco *l = &lacos[n_lacos++];
+    l->teste = novo();
+    l->brk = novo();
+    l->cont = eh_for ? 0 : l->teste;  /* no for, o continue vai ao incremento: rótulo só se usado */
+}
+
+int laco_cont(Laco *l) {
+    if (!l->cont) l->cont = novo();
+    return l->cont;
 }
 
 Laco *laco_topo(void) {
@@ -136,6 +141,30 @@ static int usa_nome_n(const char *cod, const char *nome, size_t n) {
 
 static int usa_nome(const char *cod, const char *nome) {
     return usa_nome_n(cod, nome, strlen(nome));
+}
+
+/* cod chama alguma função: f(...). */
+static int chama(const char *cod) {
+    size_t n;
+    while (prox_id(&cod, &n)) {
+        if (*cod == '(') return 1;
+    }
+    return 0;
+}
+
+/* O limite do for não muda durante o laço, então pode ficar direto no teste. Uma variável
+ * local só muda no corpo pelo próprio nome (atribuição ou ref): basta ele não aparecer lá.
+ * Ficam de fora chamada (efeito colateral), ponteiro e parâmetro ref, que viram (*x), e
+ * índice, porque um array ref pode mudar por outro nome. */
+static int limite_fixo(Atr fim, const char *corpo) {
+    if (fim.eh_const) return 1;
+    if (strstr(fim.cod, "(*") || strchr(fim.cod, '[')) return 0;
+    const char *p = fim.cod;
+    size_t n;
+    for (const char *id; (id = prox_id(&p, &n));) {
+        if (*p == '(' || usa_nome_n(corpo, id, n)) return 0;
+    }
+    return 1;
 }
 
 static char *nega(Atr c) {
@@ -250,33 +279,44 @@ char *gen_if(Atr c, const char *entao, const char *senao) {
 
 char *gen_while(Laco l, Atr c, const char *corpo) {
     return cod_fmt("_L%d: ;\nif (%s) goto _L%d;\n%sgoto _L%d;\n_L%d: ;\n",
-                   l.cont, nega(c), l.brk, corpo, l.cont, l.brk);
+                   l.teste, nega(c), l.brk, corpo, l.teste, l.brk);
 }
 
 char *gen_for(Laco l, const char *var, Atr ini, Atr fim, const char *corpo) {
-    int ini_t = novo(), lim = novo(), teste = novo();
-    /* bloco próprio: dois for seguidos podem declarar o mesmo contador.
-     * Início e limite vão para temporários antes de declarar o contador: em
-     * "for (int i := i to n)" num escopo de dentro, o i da direita é o de fora. */
-    return gen_bloco(cod_fmt("int _t%d = %s;\n"
-                             "int _t%d = %s;\n"
-                             "int %s = _t%d;\n"
+    char *decl, *lim = fim.cod;
+    if (usa_nome(fim.cod, var)) {
+        /* "for (int i := 1 to i)" num escopo de dentro: o i do limite é o de fora, então o
+         * limite vai para um temporário antes de declarar o contador. O início também vai, para
+         * ser calculado antes do limite, se usa o nome do contador ou se a ordem importa: uma
+         * chamada com ref pode mudar o que a outra expressão lê. */
+        char *ini_c = ini.cod, *ini_t = "";
+        if (usa_nome(ini.cod, var) || chama(ini.cod) || chama(fim.cod)) {
+            ini_c = cod_fmt("_t%d", novo());
+            ini_t = cod_fmt("int %s = %s;\n", ini_c, ini.cod);
+        }
+        lim = cod_fmt("_t%d", novo());
+        decl = cod_fmt("%sint %s = %s;\nint %s = %s;\n", ini_t, lim, fim.cod, var, ini_c);
+    } else {
+        decl = gen_decl(&type_int, var, ini);  /* temporário só se o início usa o nome do contador */
+        if (!limite_fixo(fim, corpo)) {
+            lim = cod_fmt("_t%d", novo());
+            decl = cod_fmt("%sint %s = %s;\n", decl, lim, fim.cod);
+        }
+    }
+    /* bloco próprio: dois for seguidos podem declarar o mesmo contador */
+    return gen_bloco(cod_fmt("%s"
                              "_L%d: ;\n"
-                             "if (%s > _t%d) goto _L%d;\n"
-                             "%s"
-                             "_L%d: ;\n"
+                             "if (%s > %s) goto _L%d;\n"
+                             "%s%s"
                              "%s = %s + 1;\n"
                              "goto _L%d;\n"
                              "_L%d: ;\n",
-                             ini_t, ini.cod,
-                             lim, fim.cod,
-                             var, ini_t,
-                             teste,
+                             decl,
+                             l.teste,
                              var, lim, l.brk,
-                             corpo,
-                             l.cont,
+                             corpo, l.cont ? cod_fmt("_L%d: ;\n", l.cont) : "",
                              var, var,
-                             teste,
+                             l.teste,
                              l.brk));
 }
 

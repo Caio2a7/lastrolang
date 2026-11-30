@@ -260,7 +260,7 @@ cmd
     | CONTINUE SEMI     {
             Laco *l = laco_topo();
             if (!l) erro_semantico(yylineno, "continue fora de laço");
-            $$ = l ? cod_fmt("goto _L%d;\n", l->cont) : "";
+            $$ = l ? cod_fmt("goto _L%d;\n", laco_cont(l)) : "";
         }
     | RETURN SEMI       {
             Subprog *dono = scope_level(scope_depth())->owner;
@@ -354,7 +354,7 @@ if_stmt
 
 /* rótulos do laço criados antes do corpo, para break/continue os acharem */
 while_stmt
-    : WHILE { laco_abre(); } cond bloco_laco {
+    : WHILE { laco_abre(0); } cond bloco_laco {
             $$ = gen_while(*laco_topo(), $3, $4);
             laco_fecha();
         }
@@ -366,7 +366,7 @@ for_stmt
             verifica_tipo($8, &type_int, "limite do for");
             scope_push_block(1);
             declare_var($4, C_VAR, &type_int, 0, yylineno);
-            laco_abre();
+            laco_abre(1);
         }
         corpo                                       {
             scope_pop();
