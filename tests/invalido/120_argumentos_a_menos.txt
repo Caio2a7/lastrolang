@@ -1,0 +1,7 @@
+proc dobra(ref int x) {
+    x := x * 2;
+}
+proc main() {
+    dobra();
+}
+// erro: linha 5: erro semântico: 'dobra' espera 1 argumento(s), mas recebeu 0

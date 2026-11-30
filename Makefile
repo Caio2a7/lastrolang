@@ -81,7 +81,18 @@ $(BUILD)/dangling_else: tests/conflitos/dangling_else.y | $(BUILD)
 test-conflitos: all $(BUILD)/dangling_else
 	@sh tests/conflitos/testa.sh
 
+# Passagem de parâmetros por valor e ref (issue #27): executa o programa e compara
+# o que ele imprime com os comentários "// saida:", na ordem.
+test-parametros: all
+	@falhas=0; for f in tests/parametros/*.txt; do \
+		sed -n 's|.*// saida: ||p' $$f > $(BUILD)/esperado; \
+		if ./$(TARGET) < $$f > $(BUILD)/param.c 2>/dev/null && \
+		   $(CC) -Wall -Werror -o $(BUILD)/param $(BUILD)/param.c && \
+		   ./$(BUILD)/param | diff $(BUILD)/esperado -; \
+		then echo "OK    $$f"; else echo "FALHA $$f"; falhas=$$((falhas+1)); fi; \
+	done; echo "$$falhas falha(s)"; [ $$falhas -eq 0 ]
+
 clean:
 	rm -rf $(BUILD)
 
-.PHONY: all run test test-tabelas test-tipos conflitos test-conflitos clean doc
+.PHONY: all run test test-tabelas test-tipos conflitos test-conflitos test-parametros clean doc

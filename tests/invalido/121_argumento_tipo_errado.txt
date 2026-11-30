@@ -1,0 +1,7 @@
+proc mostra(int x) {
+    escrever(x);
+}
+proc main() {
+    mostra(true);
+}
+// erro: linha 5: erro semântico: argumento 1 de 'mostra' incompatível: esperado 'int', recebeu 'bool'
