@@ -60,7 +60,7 @@ int soma(int _p_v[3], int *total) {
         int i = 0;
         _L1: ;
         if (i > (MAX - 1)) goto _L2;
-        s = (s + v[i]);
+        s = (s + v[_indice(i, 3, 7)]);
         i = i + 1;
         goto _L1;
         _L2: ;
@@ -70,7 +70,10 @@ int soma(int _p_v[3], int *total) {
 }
 \end{lstlisting}
 
-\noindent e a chamada \cod{soma(v, ref t)} vira \cod{soma(v, \&t)}. O teste
+\noindent e a chamada \cod{soma(v, ref t)} vira \cod{soma(v, \&t)}. O acesso
+\cod{v[i]} passa por \cod{\_indice}, que confere em execução se \cod{i} está
+entre 0 e 2 e, se não estiver, encerra o programa indicando a linha 7
+(Seção~\ref{sec:verificacoes}). O teste
 \cod{make test-parametros} executa programas que imprimem o valor antes e depois
 de cada chamada, com e sem \cod{ref}, e compara a saída com a esperada.
 
