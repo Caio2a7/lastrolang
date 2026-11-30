@@ -1,0 +1,3 @@
+proc main(int x) {
+}
+// erro: linha 1: erro semântico: main tem de ser 'proc main()', sem parâmetros

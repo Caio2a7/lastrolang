@@ -1,0 +1,3 @@
+proc inicio() {
+}
+// erro: erro semântico: o programa não tem main

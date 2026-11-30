@@ -34,7 +34,7 @@ static char *codigo_c = "";   /* programa C inteiro, montado na regra programa *
 /* nome que está na tabela de tipos; o léxico decide entre ID e TYPE_ID */
 %token <str> TYPE_ID
 
-%type <atr> expr conj rel soma termo fator literal alvo chamada
+%type <atr> expr conj rel soma termo fator literal alvo chamada cond
 %type <arg> args arg
 %type <str> op_rel
 %type <str> globais global decl_const subprogs subprog corpo bloco bloco_laco fecha_bloco
@@ -342,22 +342,29 @@ arg
         }
     ;
 
+/* condição de if e while: tem de ser bool (while (1) é erro) */
+cond
+    : LPAREN expr RPAREN    { verifica_tipo($2, &type_bool, "condição"); $$ = $2; }
+    ;
+
 if_stmt
-    : IF LPAREN expr RPAREN bloco                 { $$ = gen_if($3, $5, NULL); }
-    | IF LPAREN expr RPAREN bloco ELSE if_stmt    { $$ = gen_if($3, $5, $7); }
-    | IF LPAREN expr RPAREN bloco ELSE bloco      { $$ = gen_if($3, $5, $7); }
+    : IF cond bloco                 { $$ = gen_if($2, $3, NULL); }
+    | IF cond bloco ELSE if_stmt    { $$ = gen_if($2, $3, $5); }
+    | IF cond bloco ELSE bloco      { $$ = gen_if($2, $3, $5); }
     ;
 
 /* rótulos do laço criados antes do corpo, para break/continue os acharem */
 while_stmt
-    : WHILE { laco_abre(); } LPAREN expr RPAREN bloco_laco {
-            $$ = gen_while(*laco_topo(), $4, $6);
+    : WHILE { laco_abre(); } cond bloco_laco {
+            $$ = gen_while(*laco_topo(), $3, $4);
             laco_fecha();
         }
     ;
 
 for_stmt
     : FOR LPAREN INT ID ASSIGN expr TO expr RPAREN  {
+            verifica_tipo($6, &type_int, "início do for");
+            verifica_tipo($8, &type_int, "limite do for");
             scope_push_block(1);
             declare_var($4, C_VAR, &type_int, 0, yylineno);
             laco_abre();
@@ -449,8 +456,11 @@ int main(int argc, char **argv) {
 
     int status = yyparse();
     scope_pop();
-    if (status == 0 && !sub_lookup("main")) {
+    Subprog *m = sub_lookup("main");
+    if (status == 0 && !m) {
         erro_semantico(yylineno, "o programa não tem main");  /* sem ela o gcc não liga */
+    } else if (status == 0 && (m->is_func || m->n_params > 0)) {
+        erro_semantico(m->line, "main tem de ser 'proc main()', sem parâmetros");
     }
 
     if (tabelas) {

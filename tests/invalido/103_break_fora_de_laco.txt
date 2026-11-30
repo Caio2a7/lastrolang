@@ -1,0 +1,4 @@
+proc main() {
+    break;
+}
+// erro: linha 2: erro semântico: break fora de laço

@@ -1,0 +1,5 @@
+proc main() {
+    while (1) {
+    }
+}
+// erro: linha 2: erro semântico: condição tem de ser 'bool', mas recebeu 'int'
