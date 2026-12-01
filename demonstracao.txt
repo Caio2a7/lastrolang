@@ -33,6 +33,7 @@ proc main() {
         aluno.proximo := turma;
         turma := aluno;
         for (int p := 0 to PROVAS - 1) {
+            // Precedência: PROVAS - 1 resolve primeiro, depois os '=', por fim o '&&'
             if (aluno.id = ALUNOS && p = PROVAS - 1) {
                 continue;
             }
@@ -60,9 +61,12 @@ proc main() {
         atual := atual.proximo;
     }
 
+    escrever("Media externa intacta:");
+    escrever(media);
     media := somaMedias / ALUNOS;
     escrever("Media da turma:");
     escrever(media);
+    // Sintaxe: sem else pendente, as chaves são obrigatórias
     if (todosAprovados) {
         escrever("Todos aprovados");
     } else {
