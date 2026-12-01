@@ -247,7 +247,8 @@ static char *preenche(const TypeDesc *t, const char *alvo, Atr valor, int k) {
         return gen_atrib(atr((char *)alvo, (TypeDesc *)t, valor.linha), valor);
     }
     int i = novo(), teste = novo(), fim = novo();
-    return cod_fmt("int _t%d = 0;\n"
+    /* bloco próprio, como o for: o contador só vive no laço e o corpo sai indentado */
+    return gen_bloco(cod_fmt("int _t%d = 0;\n"
                    "_L%d: ;\n"
                    "if (_t%d >= %d) goto _L%d;\n"
                    "%s"
@@ -260,12 +261,16 @@ static char *preenche(const TypeDesc *t, const char *alvo, Atr valor, int k) {
                    preenche(t->elem, cod_fmt("%s[_t%d]", alvo, i), valor, k - 1),
                    i, i,
                    teste,
-                   fim);
+                   fim));
 }
 
 char *gen_decl_preenche(const TypeDesc *t, const char *nome, Atr e, int k) {
     const TypeDesc *elem = t;
     for (int d = 0; d < k; d++) elem = elem->elem;
+    /* [0; ...] (int, float ou false) zera tudo: o inicializador {0} do C faz isso sem laço */
+    if (strcmp(e.cod, "0") == 0) {
+        return cod_fmt("%s = {0};\n", c_decl(t, nome));
+    }
     Atr valor = coage(e, elem);
     char *antes = "";
     /* O valor vai direto no laço, salvo quando chama função ("novo No" daria um No por
