@@ -4,14 +4,11 @@ Compilador da linguagem **Lastro**, desenvolvido na disciplina DIM0548 – Engen
 
 **Grupo 2:** Caio Daniel, Flawbert Costa, Murilo Costa e Rodrigo Ferreira.
 
-Lastro é uma linguagem imperativa com tipagem estática voltada a sistemas financeiros e bancários. Os critérios que guiaram o projeto, em ordem de prioridade, são confiabilidade, legibilidade, velocidade e custo [Sebesta 2016]. Por isso a linguagem
-tem tipagem estática obrigatória, exige que toda variável seja inicializada na declaração, usa escopo estático com blocos delimitados por chaves e não faz nenhuma conversão de tipo que possa
-perder informação: a única coerção implícita é de int para float. Valores monetários são representados como inteiros (centavos ou pontos-base), e o float fica para cálculos auxiliares.
-
-
 ## A linguagem
 
-Lastro é uma linguagem imperativa, com tipagem estática e subprogramas com passagem de parâmetro por valor ou por referência (`ref`).
+Lastro é uma linguagem imperativa com tipagem estática com passagem de parâmetro por valor ou por referência (`ref`) voltada a sistemas financeiros e bancários. Os critérios que guiaram o projeto, em ordem de prioridade, são confiabilidade, legibilidade, velocidade e custo [Sebesta 2016]. Por isso a linguagem
+tem tipagem estática obrigatória, exige que toda variável seja inicializada na declaração, usa escopo estático com blocos delimitados por chaves e não faz nenhuma conversão de tipo que possa
+perder informação: a única coerção implícita é de int para float. Valores monetários são representados como inteiros (centavos ou pontos-base), e o float fica para cálculos auxiliares.
 
 ```
 const int MAX := 1000;
