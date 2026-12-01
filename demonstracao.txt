@@ -1,0 +1,71 @@
+const int PROVAS := 3;
+const int ALUNOS := 3;
+const float APROVACAO := 6.0;
+
+type Aluno {
+    int id;
+    int[PROVAS] notas;
+    float media;
+    ^Aluno proximo;
+};
+
+proc somar(ref float total, float valor) {
+    total := total + valor;
+    // Parâmetros: valor é cópia, zerá-lo não afeta o chamador
+    valor := 0.0;
+}
+
+// Escopo: 'aluno' e 'p' se repetem em main, em escopos separados
+func calcularMedia(^Aluno aluno) -> float {
+    float soma := 0.0;
+    for (int p := 0 to PROVAS - 1) {
+        // Coerção: nota (int) vira float
+        soma := soma + aluno.notas[p];
+    }
+    return soma / PROVAS;
+}
+
+proc main() {
+    ^Aluno turma := nulo;
+    for (int i := 0 to ALUNOS - 1) {
+        ^Aluno aluno := novo Aluno;
+        aluno.id := ALUNOS - i;
+        aluno.proximo := turma;
+        turma := aluno;
+        for (int p := 0 to PROVAS - 1) {
+            if (aluno.id = ALUNOS && p = PROVAS - 1) {
+                continue;
+            }
+            aluno.notas[p] := 4 + aluno.id + p ** 2;
+        }
+    }
+
+    // Coerção: 0 (int) vira 0.0
+    float media := 0;
+    float somaMedias := 0.0;
+    bool todosAprovados := true;
+    ^Aluno atual := turma;
+    escrever("Medias por aluno:");
+    while (true) {
+        if (atual = nulo) {
+            break;
+        }
+        // Escopo: sombreia a 'media' de main, que fica intacta fora do laço
+        float media := calcularMedia(atual);
+        atual.media := media;
+        // Parâmetros: somaMedias muda (ref), media não muda (valor)
+        somar(ref somaMedias, media);
+        escrever(media);
+        todosAprovados := todosAprovados && media >= APROVACAO;
+        atual := atual.proximo;
+    }
+
+    media := somaMedias / ALUNOS;
+    escrever("Media da turma:");
+    escrever(media);
+    if (todosAprovados) {
+        escrever("Todos aprovados");
+    } else {
+        escrever("Ha reprovados");
+    }
+}
