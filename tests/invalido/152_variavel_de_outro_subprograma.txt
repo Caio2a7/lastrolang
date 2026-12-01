@@ -1,0 +1,11 @@
+// Critério 2A: a variável local de um subprograma não é visível em outro.
+proc f() {
+    int local_de_f := 1;
+    escrever(local_de_f);
+}
+
+proc main() {
+    f();
+    escrever(local_de_f);
+}
+// erro: linha 9: erro semântico: 'local_de_f' não declarado

@@ -1,0 +1,6 @@
+// Critério 2A: uso de variável que não foi declarada.
+proc main() {
+    int x := 1;
+    escrever(x + y);
+}
+// erro: linha 4: erro semântico: 'y' não declarado

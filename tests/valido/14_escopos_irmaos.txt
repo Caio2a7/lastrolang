@@ -1,0 +1,56 @@
+// Critério 2C: o mesmo nome em escopos que não se aninham (subprogramas e blocos irmãos).
+// Cada acesso lê a variável do próprio escopo; a saída esperada está em 14_escopos_irmaos.out.
+
+func juros(int saldo) -> int {
+    int taxa := 2;
+    return saldo * taxa / 100;
+}
+
+func tarifa(int saldo) -> int {
+    int taxa := 15;
+    return taxa;
+}
+
+proc extrato() {
+    bool taxa := true;
+    escrever(taxa);
+}
+
+proc main() {
+    escrever(juros(1000));
+    escrever(tarifa(1000));
+    extrato();
+
+    // ramos do if/else são blocos irmãos
+    int k := 0;
+    while (k < 2) {
+        if (k = 0) {
+            int valor := 10;
+            escrever(valor);
+        } else {
+            int valor := 20;
+            escrever(valor);
+        }
+        k := k + 1;
+    }
+
+    // dois for seguidos com o mesmo contador e o mesmo nome no corpo
+    for (int i := 1 to 2) {
+        int dobro := i * 2;
+        escrever(dobro);
+    }
+    for (int i := 5 to 6) {
+        float dobro := i * 2.5;
+        escrever(dobro);
+    }
+
+    // blocos irmãos com tipos diferentes para o mesmo nome
+    if (true) {
+        int[2] lista := [3; 2];
+        escrever(lista[1]);
+    }
+    if (true) {
+        bool lista := false;
+        escrever(lista);
+    }
+}

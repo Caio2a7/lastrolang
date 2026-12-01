@@ -91,8 +91,13 @@ linha 4: erro em tempo de execução: índice 5 fora da faixa [0, 1]
 
 \subsection{Testes}
 
-\cod{make test} compila todos os programas de \cod{tests/valido/} e confere que
-o C gerado passa pelo \cod{gcc -Wall -Werror}; depois confere que cada programa
+\cod{make test} roda antes \cod{make test-tabelas} e \cod{make test-tipos}.
+Em seguida compila todos os programas de \cod{tests/valido/} e de
+\cod{programas/} e confere que o C gerado passa pelo \cod{gcc -Wall -Werror};
+quando existe o arquivo \cod{.out} ao lado do programa (por exemplo
+\cod{programas/05\_mdc.out}), o binário é executado com a entrada do \cod{.in}
+correspondente, ou com a entrada vazia, e a saída tem de ser igual ao
+\cod{.out}. Depois confere que cada programa
 de \cod{tests/invalido/} é rejeitado com código 1 e com a mensagem escrita no
 comentário \cod{// erro:} do próprio arquivo, e que cada um de
 \cod{tests/semantic/invalido/} produz ao menos um erro semântico. Os demais

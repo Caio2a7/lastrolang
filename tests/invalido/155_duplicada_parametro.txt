@@ -1,0 +1,9 @@
+// Critério 2B: parâmetro e variável do corpo estão no mesmo escopo.
+proc f(int taxa) {
+    int taxa := 2;
+}
+
+proc main() {
+    f(1);
+}
+// erro: linha 3: erro semântico: 'taxa' já declarado no escopo 'f'
