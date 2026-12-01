@@ -145,7 +145,7 @@ Lastro & C gerado \\
 \cod{int[N] v} por valor & parâmetro \cod{\_p\_v} e cópia local com \cod{memcpy} \\
 \cod{v[e]} & \cod{v[e]} se \cod{e} tem valor conhecido em compilação (verificado
   na hora); \cod{v[\_indice(e, N, linha)]} se \cod{e} é calculado \\
-\cod{[e; n]} & laço de preenchimento com \cod{goto} \\
+\cod{[e; n]} & \cod{= \{0\}} quando \cod{e} é \cod{0} ou \cod{false}; senão laço de preenchimento com \cod{goto} \\
 \cod{type T \{int a;\};} & \cod{typedef struct \_tipo\_T \_tipo\_T;} e a
   \cod{struct} com o campo \cod{int \_campo\_a;} \\
 \cod{r.a} & \cod{(r.\_campo\_a)}; com \cod{r} ponteiro, \cod{((*(r)).\_campo\_a)} \\
